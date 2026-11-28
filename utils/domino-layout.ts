@@ -7,6 +7,8 @@ export type PosicaoCorrente = {
   x: number;
   y: number;
   vertical: boolean;
+  /** 1 = fileira corre da esquerda para a direita; -1 = da direita para a esquerda. */
+  sentido: 1 | -1;
 };
 
 export type DimensoesCorrente = {
@@ -17,7 +19,8 @@ export type DimensoesCorrente = {
 /**
  * `ladoPedra` é o comprimento da pedra deitada. Uma pedra em pé ocupa
  * metade desse comprimento na largura e o comprimento inteiro na altura.
- * Cada fileira alterna o sentido; a pedra na curva e as carroças ficam em pé.
+ * Cada fileira alterna o sentido (campo `sentido`); a pedra na curva e as
+ * carroças ficam em pé, com a esquerda no topo e a direita na base.
  */
 export function layoutCorrente(
   quantidade: number,
@@ -41,7 +44,8 @@ export function layoutCorrente(
     const xBase = coluna * ladoPedra;
     const x = vertical ? xBase + ladoPedra / 4 : xBase;
     const y = linha * distanciaEntreLinhas + (vertical ? 0 : ladoPedra / 4);
-    resultado.push({ x, y, vertical });
+    const sentido: 1 | -1 = invertida ? -1 : 1;
+    resultado.push({ x, y, vertical, sentido });
   }
   return resultado;
 }

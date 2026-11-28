@@ -94,6 +94,7 @@ const DominoStone = memo(function DominoStone({
   values,
   compact = false,
   vertical,
+  sentido = 1,
   stoneSide,
   dimmed = false,
   highlighted = false,
@@ -105,6 +106,8 @@ const DominoStone = memo(function DominoStone({
   values?: { esquerda: number; direita: number };
   compact?: boolean;
   vertical?: boolean;
+  /** Sentido da fileira: 1 = esquerda->direita; -1 = direita->esquerda. */
+  sentido?: 1 | -1;
   stoneSide?: number;
   dimmed?: boolean;
   highlighted?: boolean;
@@ -119,8 +122,13 @@ const DominoStone = memo(function DominoStone({
   const stoneWidth = standing ? side : side * 2;
   const stoneHeight = standing ? side * 2 : side;
   const display = values ?? { esquerda: pedra.a, direita: pedra.b };
+  // Deitada: na fileira da esquerda para a direita a pedra gira -90 (esquerda à
+  // esquerda, direita à direita); na fileira invertida gira +90, porque a pedra
+  // seguinte está à esquerda e o lado "direita" precisa encostar nela. Em pé
+  // (carroças e curvas) não gira: topo = esquerda, base = direita.
+  const rotacao = sentido === 1 ? "-90deg" : "90deg";
   const content = <Animated.View entering={animate ? SlideInDown.springify() : undefined} style={[styles.stone, { width: stoneWidth, height: stoneHeight }, dimmed && styles.dimmedStone, highlighted && styles.highlightedStone, animatedStyle]}>
-    <View style={[styles.stoneFace, { width: side, height: side * 2 }, !standing && { position: "absolute", left: side / 2, top: -side / 2, transform: [{ rotate: "90deg" }] }]}>
+    <View style={[styles.stoneFace, { width: side, height: side * 2 }, !standing && { position: "absolute", left: side / 2, top: -side / 2, transform: [{ rotate: rotacao }] }]}>
       <StoneSurface side={side} />
       <PipHalf value={display.esquerda} side={side} />
       <View style={styles.stoneDivider} />
@@ -327,7 +335,7 @@ export default function DominoLunchScreen() {
         }}>
           {estado.mesa.length ? <View style={{ height: chainHeight, width: layoutWidth, position: "relative" }}>{estado.mesa.map((placed, index) => {
             const position = chainLayout[index];
-            return <View key={`${placed.pedra.id}-${index}`} style={{ position: "absolute", left: position.x, top: position.y }}><DominoStone pedra={placed.pedra} values={{ esquerda: placed.esquerda, direita: placed.direita }} compact stoneSide={chainSide / 2} vertical={position.vertical} animate={placed.pedra.id === lastPlacedId} /></View>;
+            return <View key={`${placed.pedra.id}-${index}`} style={{ position: "absolute", left: position.x, top: position.y }}><DominoStone pedra={placed.pedra} values={{ esquerda: placed.esquerda, direita: placed.direita }} compact stoneSide={chainSide / 2} vertical={position.vertical} sentido={position.sentido} animate={placed.pedra.id === lastPlacedId} /></View>;
           })}</View> : <AppText variant="small" color="#D9F2E5">A primeira pedra abre a mesa.</AppText>}
         </View>
         <View style={styles.endsRow}><View style={[styles.endHighlight, legalAtEnd.esquerda && styles.endHighlightOn]}><AppText variant="subtitle" color="#FFF5D8">{ends.esquerda ?? "·"}</AppText><AppText variant="tiny" color="#D9F2E5">PONTA</AppText></View><View style={[styles.endHighlight, legalAtEnd.direita && styles.endHighlightOn]}><AppText variant="subtitle" color="#FFF5D8">{ends.direita ?? "·"}</AppText><AppText variant="tiny" color="#D9F2E5">PONTA</AppText></View></View>
