@@ -5,8 +5,10 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActionButton, AppText, ClockMascot, SurfaceCard, StatusPill, useAppColors } from '@/components/ui';
 import { useAppStore } from '@/store/app-store';
-import type { BroadcastMessage, LunchColleague, LunchInviteStatus, LunchInviteSummary, PointReminderSummary } from '@/types/app';
+import type { BroadcastMessage, DominoInviteSummary, LunchColleague, LunchInviteStatus, LunchInviteSummary, PointReminderSummary } from '@/types/app';
 import { acknowledgeBroadcast, acknowledgePointReminder, cancelLunchInvite, cancelPointReminder, loadActiveColleagues, loadHomeCommunications, replyToLunchInvite, sendLunchInvite, sendPointReminder } from '@/services/communications-service';
+import { listMyDominoInvites, replyDominoInvite, subscribeToDominoInvites } from '@/services/domino-invite-service';
+import { isDominoInviteActive } from '@/utils/domino-invite';
 import { recordMissionEvent } from '@/services/mission-progress-service';
 import { getBahiaDate } from '@/utils/work-time';
 import { chooseDefaultLunchSlot, formatLunchSummary, generateLunchSlots, validateLunchAt, type LunchSlot } from '@/utils/lunch-slots';
@@ -31,6 +33,7 @@ export function HomeCommunications({ lunchMinutes, lunchStarted, ended }: {
   const [broadcasts, setBroadcasts] = useState<BroadcastMessage[]>([]);
   const [invites, setInvites] = useState<LunchInviteSummary[]>([]);
   const [pointReminders, setPointReminders] = useState<PointReminderSummary[]>([]);
+  const [dominoInvites, setDominoInvites] = useState<DominoInviteSummary[]>([]);
   const [inviteModal, setInviteModal] = useState(false);
   const [pickerMode, setPickerMode] = useState<'lunch' | 'point'>('lunch');
   const [colleagues, setColleagues] = useState<LunchColleague[]>([]);
@@ -51,11 +54,14 @@ export function HomeCommunications({ lunchMinutes, lunchStarted, ended }: {
     refreshing.current = true;
     if (!userId) { setBroadcasts([]); setInvites([]); setPointReminders([]); refreshing.current = false; return; }
     try {
-      const result = await loadHomeCommunications(userId);
-      if (!focused.current || !result.data) return;
-      setBroadcasts(result.data.broadcasts);
-      setInvites(result.data.invites);
-      setPointReminders(result.data.pointReminders);
+      const [result, dominoResult] = await Promise.all([loadHomeCommunications(userId), listMyDominoInvites()]);
+      if (!focused.current) return;
+      if (result.data) {
+        setBroadcasts(result.data.broadcasts);
+        setInvites(result.data.invites);
+        setPointReminders(result.data.pointReminders);
+      }
+      if (dominoResult.data) setDominoInvites(dominoResult.data);
     } finally { refreshing.current = false; }
   }, [userId]);
 
@@ -69,7 +75,8 @@ export function HomeCommunications({ lunchMinutes, lunchStarted, ended }: {
     void refresh();
     const timer = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 60_000);
     const listener = AppState.addEventListener('change', (state) => { if (state === 'active') void refresh(); });
-    return () => { focused.current = false; clearInterval(timer); listener.remove(); };
+    const unsubscribeDomino = userId ? subscribeToDominoInvites(userId, () => { void refresh(); }) : undefined;
+    return () => { focused.current = false; clearInterval(timer); listener.remove(); unsubscribeDomino?.(); };
   }, [hiddenStorageKey, refresh]));
 
   const hideCommunication = async (id: string) => {
@@ -165,12 +172,23 @@ export function HomeCommunications({ lunchMinutes, lunchStarted, ended }: {
     await refresh();
   };
 
+  const replyDomino = async (invite: DominoInviteSummary, status: 'accepted' | 'declined') => {
+    setRespondingId(invite.id); setError('');
+    const result = await replyDominoInvite(invite.id, status);
+    setRespondingId('');
+    if (result.error) { setError(result.error); return; }
+    setDominoInvites((current) => current.map((item) => item.id === invite.id ? { ...item, status, responded_at: new Date().toISOString() } : item));
+    setNotice(status === 'accepted' ? 'Você aceitou. O jogo ao vivo chega na próxima versão.' : 'Convite recusado.');
+  };
+
   const currentUserId = userId;
   const expiredIncoming = invites.filter((invite) => invite.recipient_id === currentUserId && invite.status === 'pending' && new Date(invite.lunch_at).getTime() <= Date.now() && !hiddenCommunicationIds.has(invite.id)).slice(0, 3);
   const incoming = invites.filter((invite) => invite.recipient_id === currentUserId && invite.status === 'pending' && new Date(invite.lunch_at).getTime() > Date.now() && !hiddenCommunicationIds.has(invite.id)).slice(0, 3);
   const recentOutgoing = invites.filter((invite) => invite.sender_id === currentUserId && invite.status !== 'cancelled' && !hiddenCommunicationIds.has(invite.id)).slice(0, 3);
   const incomingReminders = pointReminders.filter((reminder) => reminder.recipient_id === currentUserId && reminder.status === 'pending' && !hiddenCommunicationIds.has(reminder.id)).slice(0, 3);
   const recentOutgoingReminders = pointReminders.filter((reminder) => reminder.sender_id === currentUserId && reminder.status !== 'cancelled' && !hiddenCommunicationIds.has(reminder.id)).slice(0, 3);
+  const activeDominoInvites = dominoInvites.filter((invite) => isDominoInviteActive(invite.expires_at) && invite.status !== 'cancelled');
+  const incomingDomino = activeDominoInvites.filter((invite) => invite.recipient_id === currentUserId).slice(0, 3);
   const timeZone = profile?.fuso || zoneDefault;
   useEffect(() => {
     if (!inviteModal || inviteStep !== 2 || !selectedLunchAt) return undefined;
@@ -234,6 +252,15 @@ export function HomeCommunications({ lunchMinutes, lunchStarted, ended }: {
           <AppText variant="subtitle">{reminder.sender_name} lembrou você</AppText>
           <AppText variant="small" color={colors.muted}>{reminder.message}</AppText>
           <ActionButton title="Certo, vou registrar" variant="secondary" onPress={() => void acknowledgeReminder(reminder)} icon={<MaterialCommunityIcons name="check-circle-outline" size={18} color={colors.deepTeal} />} />
+        </View>
+      </SurfaceCard>)}
+
+      {incomingDomino.map((invite) => <SurfaceCard key={`domino-in-${invite.id}`} style={styles.messageCard}>
+        <View style={styles.mascot}><ClockMascot size={58} /></View>
+        <View style={{ flex: 1, gap: 8 }}>
+          <StatusPill tone="teal">CONVITE PARA DOMINÓ</StatusPill>
+          <AppText variant="subtitle">{invite.sender_name} te convidou para o dominó</AppText>
+          {invite.status === 'pending' ? <><ActionButton title="Aceitar" variant="secondary" onPress={() => void replyDomino(invite, 'accepted')} loading={respondingId === invite.id} /><ActionButton title="Recusar" variant="outline" onPress={() => void replyDomino(invite, 'declined')} loading={respondingId === invite.id} /></> : <AppText variant="small" color={colors.muted}>{invite.status === 'accepted' ? 'Você aceitou. O jogo ao vivo chega na próxima versão.' : 'Você recusou este convite.'}</AppText>}
         </View>
       </SurfaceCard>)}
 

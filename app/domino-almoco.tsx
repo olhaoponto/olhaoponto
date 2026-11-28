@@ -1,7 +1,7 @@
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
-import { AppState, Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { AppState, Image, Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
 import Animated, { SlideInDown, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
@@ -10,6 +10,10 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { useAppStore } from "@/store/app-store";
 import { getAvatar } from "@/utils/avatar-catalog";
 import { getLunchGameState } from "@/utils/lunch-game";
+import type { DominoInviteSummary, LunchColleague } from "@/types/app";
+import { cancelDominoInvite, listMyDominoInvites, sendDominoInvite, subscribeToDominoInvites } from "@/services/domino-invite-service";
+import { dominoInviteStateText, isDominoInviteActive } from "@/utils/domino-invite";
+import { loadActiveColleagues } from "@/services/communications-service";
 import { dimensoesCorrente, layoutCorrente } from "@/utils/domino-layout";
 import {
   criarConfronto,
@@ -217,6 +221,13 @@ export default function DominoLunchScreen() {
   const [selectedTileId, setSelectedTileId] = useState<string | null>(null);
   const [lastPlacedId, setLastPlacedId] = useState<string | null>(null);
   const [chainViewport, setChainViewport] = useState({ width: 0, height: 0 });
+  const [dominoInvites, setDominoInvites] = useState<DominoInviteSummary[]>([]);
+  const [colleagues, setColleagues] = useState<LunchColleague[]>([]);
+  const [inviteModal, setInviteModal] = useState(false);
+  const [loadingColleagues, setLoadingColleagues] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState('');
+  const [inviteNotice, setInviteNotice] = useState('');
 
   const persist = useCallback((next: EstadoMao) => {
     if (userId) void AsyncStorage.setItem(storageKey(userId), JSON.stringify({ version: STORAGE_VERSION, date: today, state: next })).catch(() => undefined);
@@ -240,6 +251,44 @@ export default function DominoLunchScreen() {
   }, [today, userId]);
 
   useEffect(() => { if (loaded && estado) persist(estado); }, [estado, loaded, persist]);
+
+  const refreshDominoInvites = useCallback(async () => {
+    const result = await listMyDominoInvites();
+    if (result.data) setDominoInvites(result.data);
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    void refreshDominoInvites();
+    if (!userId) return undefined;
+    return subscribeToDominoInvites(userId, () => { void refreshDominoInvites(); });
+  }, [refreshDominoInvites, userId]));
+
+  const openDominoInvite = useCallback(async () => {
+    setInviteModal(true); setInviteError(''); setInviteNotice(''); setLoadingColleagues(true);
+    const result = await loadActiveColleagues();
+    setLoadingColleagues(false);
+    if (result.data) setColleagues(result.data);
+    else setInviteError('Não foi possível carregar os colegas agora.');
+  }, []);
+
+  const inviteColleague = useCallback(async (colleague: LunchColleague) => {
+    if (!lunchState.closesAt) { setInviteError('O intervalo de almoço já terminou.'); return; }
+    setInviteBusy(true); setInviteError(''); setInviteNotice('');
+    const result = await sendDominoInvite(colleague.id, lunchState.closesAt);
+    setInviteBusy(false);
+    if (result.error) { setInviteError(result.error); return; }
+    setInviteModal(false); setInviteNotice(`Convite enviado a ${colleague.nome} · aguardando`);
+    await refreshDominoInvites();
+  }, [lunchState.closesAt, refreshDominoInvites]);
+
+  const cancelInvite = useCallback(async (invite: DominoInviteSummary) => {
+    setInviteBusy(true); setInviteError('');
+    const result = await cancelDominoInvite(invite.id);
+    setInviteBusy(false);
+    if (result.error) { setInviteError(result.error); return; }
+    setInviteNotice('Convite cancelado.');
+    await refreshDominoInvites();
+  }, [refreshDominoInvites]);
 
   const currentPlayer = estado?.vez ?? 0;
   useEffect(() => {
@@ -319,6 +368,10 @@ export default function DominoLunchScreen() {
   const selectedMoves = selectedTileId ? legalMoves.filter((move) => move.pedraId === selectedTileId) : [];
   const winnerName = estado.confronto.vencedor ? (estado.confronto.vencedor === "A" ? "Nós vencemos!" : "Eles venceram!") : null;
   const statusText = estado.resolvida ? resultadoLabel(estado) : humanTurn ? `Sua vez · ${legalMoves.length} jogada${legalMoves.length === 1 ? "" : "s"}` : `Vez de ${jogadorNome(estado.vez)}`;
+  const currentDominoInvite = dominoInvites
+    .filter((invite) => invite.sender_id === userId && isDominoInviteActive(invite.expires_at))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
+  const inviteName = currentDominoInvite?.recipient_name ?? "seu colega";
 
   return <ScreenShell scroll={false} edges={["top", "left", "right", "bottom"]} contentStyle={[styles.page, { backgroundColor: colors.background }]}>
     <View style={styles.screen}>
@@ -340,12 +393,17 @@ export default function DominoLunchScreen() {
         </View>
         <View style={styles.endsRow}><View style={[styles.endHighlight, legalAtEnd.esquerda && styles.endHighlightOn]}><AppText variant="subtitle" color="#FFF5D8">{ends.esquerda ?? "·"}</AppText><AppText variant="tiny" color="#9CB8AE">PONTA</AppText></View><View style={[styles.endHighlight, legalAtEnd.direita && styles.endHighlightOn]}><AppText variant="subtitle" color="#FFF5D8">{ends.direita ?? "·"}</AppText><AppText variant="tiny" color="#9CB8AE">PONTA</AppText></View></View>
       </GradientFelt>
-      <View style={styles.statusRow}><AppText variant="small" color={estado.resolvida ? "#B87333" : "#5FE0C2"} style={styles.statusText}>{winnerName ?? statusText}</AppText><View style={styles.inviteChip}><AppText variant="tiny" color="#9CB8AE">Convidar colega · em breve</AppText></View></View>
+      <View style={styles.statusRow}><AppText variant="small" color={estado.resolvida ? "#B87333" : "#5FE0C2"} style={styles.statusText}>{winnerName ?? statusText}</AppText>{currentDominoInvite?.status === "accepted" || currentDominoInvite?.status === "declined" ? <AppText variant="tiny" color="#9CB8AE" style={styles.inviteStatus}>{dominoInviteStateText(currentDominoInvite.status, inviteName)}</AppText> : currentDominoInvite?.status === "pending" ? <View style={styles.inviteActions}><AppText variant="tiny" color="#9CB8AE">{dominoInviteStateText("pending", inviteName)}</AppText><Pressable onPress={() => void cancelInvite(currentDominoInvite)} disabled={inviteBusy} style={styles.cancelInviteButton}><AppText variant="tiny" color="#F3B29C">Cancelar</AppText></Pressable></View> : <Pressable onPress={() => void openDominoInvite()} style={styles.inviteChip}><AppText variant="tiny" color="#9CB8AE">Convidar colega</AppText></Pressable>}</View>
+      {inviteNotice ? <AppText variant="tiny" color="#5FE0C2" style={styles.inviteNotice}>{inviteNotice}</AppText> : null}
+      {inviteError ? <AppText variant="tiny" color="#F3B29C" style={styles.inviteNotice}>{inviteError}</AppText> : null}
       {estado.resolvida ? <View style={styles.resultCard}><AppText variant="subtitle" color="#173B39">{resultadoLabel(estado)}</AppText>{estado.confronto.vencedor ? <AppText variant="body" color="#0B6A63">{winnerName}</AppText> : null}<Pressable onPress={estado.confronto.vencedor ? newMatch : nextHand} style={styles.primaryButton}><AppText variant="small" color="#FFFFFF">{estado.confronto.vencedor ? "Nova partida" : "Próxima mão"}</AppText></Pressable></View> : null}
       <YourSeat estado={estado} />
       <View style={styles.handHeader}><AppText variant="tiny" color="#5FE0C2">SUA MÃO · {estado.maos[0].length}</AppText><AppText variant="tiny" color="#9CB8AE">{humanTurn ? "TOQUE NA PONTA PARA JOGAR" : "AGUARDE"}</AppText></View>
       <View style={styles.hand}>{estado.maos[0].map((pedra) => { const moves = legalMoves.filter((move) => move.pedraId === pedra.id); const highlighted = moves.length > 0; return <View key={pedra.id} style={styles.handItem}><DominoStone pedra={pedra} highlighted={highlighted} dimmed={!highlighted} animate={pedra.id === lastPlacedId} onPress={() => chooseTile(pedra.id)} />{selectedTileId === pedra.id && selectedMoves.length > 1 ? <View style={styles.sidePicker}>{selectedMoves.map((move) => <Pressable key={move.lado} onPress={() => applyMove(move)} style={styles.sideButton}><AppText variant="tiny" color="#FFF5D8">{move.lado === "esquerda" ? `← ${ends.esquerda}` : `${ends.direita} →`}</AppText></Pressable>)}</View> : null}</View>; })}</View>
       <Pressable disabled={!humanTurn || legalMoves.length > 0} onPress={pass} style={[styles.passButton, (!humanTurn || legalMoves.length > 0) && styles.disabled]}><AppText variant="small" color="#FFF5D8">Passar</AppText></Pressable>
+      <Modal visible={inviteModal} transparent animationType="fade" onRequestClose={() => setInviteModal(false)}>
+        <View style={styles.inviteBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setInviteModal(false)} accessibilityRole="button" accessibilityLabel="Fechar lista de colegas" /><View style={styles.inviteModal}><View style={styles.inviteModalHeader}><AppText variant="subtitle" color="#FFF5D8">Convidar parceiro</AppText><Pressable onPress={() => setInviteModal(false)}><AppText variant="subtitle" color="#9CB8AE">×</AppText></Pressable></View>{loadingColleagues ? <AppText variant="small" color="#9CB8AE">Carregando colegas...</AppText> : colleagues.length ? colleagues.map((colleague) => <Pressable key={colleague.id} onPress={() => void inviteColleague(colleague)} disabled={inviteBusy} style={styles.colleagueRow}><AppText variant="body" color="#FFF5D8" style={{ flex: 1 }}>{colleague.nome}</AppText><AppText variant="small" color="#5FE0C2">Convidar</AppText></Pressable>) : <AppText variant="small" color="#9CB8AE">Nenhum colega ativo para convidar.</AppText>}{inviteError ? <AppText variant="small" color="#F3B29C">{inviteError}</AppText> : null}</View></View>
+      </Modal>
     </View>
   </ScreenShell>;
 }
@@ -378,9 +436,9 @@ const styles = StyleSheet.create({
   stoneDivider: { position: "absolute", left: 0, right: 0, top: "50%", height: 2, marginTop: -1, backgroundColor: "#B9A97F" }, stonePin: { position: "absolute", top: "50%", left: "50%", width: 6, height: 6, marginLeft: -3, marginTop: -3, borderRadius: 3, backgroundColor: "#C9A24A", borderWidth: 1, borderColor: "#A27A2D" },
   endsRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 80, marginBottom: 8 }, endHighlight: { minWidth: 58, alignItems: "center", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: "#FFFFFF28" },
   endHighlightOn: { borderColor: "#E7B84B", backgroundColor: "#E7B84B35", shadowColor: "#E7B84B", shadowOpacity: 0.8, shadowRadius: 8 },
-  statusRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 30, gap: 6 }, statusText: { flex: 1, fontWeight: "700" }, inviteChip: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, backgroundColor: "#1B332E" },
+  statusRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 30, gap: 6 }, statusText: { flex: 1, fontWeight: "700" }, inviteChip: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, backgroundColor: "#1B332E" }, inviteActions: { alignItems: "flex-end", gap: 3 }, inviteStatus: { maxWidth: 190, textAlign: "right" }, cancelInviteButton: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 7, backgroundColor: "#1B332E" }, inviteNotice: { textAlign: "right" },
   resultCard: { alignItems: "center", gap: 4, padding: 8, borderRadius: 14, backgroundColor: "#FFF6DE", borderWidth: 1, borderColor: "#E7B84B" }, handHeader: { flexDirection: "row", justifyContent: "space-between" },
   hand: { minHeight: 78, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "flex-start", gap: 7 }, handItem: { alignItems: "center", minHeight: 76 }, sidePicker: { position: "absolute", top: 74, zIndex: 5, flexDirection: "row", gap: 4 },
-  sideButton: { paddingHorizontal: 6, paddingVertical: 4, borderRadius: 8, backgroundColor: "#6D4029", borderWidth: 1, borderColor: "#E7B84B" }, passButton: { alignSelf: "center", paddingHorizontal: 26, paddingVertical: 9, borderRadius: 15, backgroundColor: "#6D4029", borderWidth: 2, borderColor: "#B87942" },
+  sideButton: { paddingHorizontal: 6, paddingVertical: 4, borderRadius: 8, backgroundColor: "#6D4029", borderWidth: 1, borderColor: "#E7B84B" }, passButton: { alignSelf: "center", paddingHorizontal: 26, paddingVertical: 9, borderRadius: 15, backgroundColor: "#6D4029", borderWidth: 2, borderColor: "#B87942" }, inviteBackdrop: { flex: 1, backgroundColor: "#081A1880", justifyContent: "center", padding: 18 }, inviteModal: { width: "100%", maxWidth: 420, alignSelf: "center", gap: 12, padding: 18, borderRadius: 18, backgroundColor: "#173B39", borderWidth: 1, borderColor: "#2E6C5C" }, inviteModalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, colleagueRow: { minHeight: 52, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#9CB8AE55", gap: 12 },
   disabled: { opacity: 0.38 }, centerPage: { flex: 1, justifyContent: "center", alignItems: "center", padding: 22, backgroundColor: "#E4F5F2", gap: 10 }, heroEmoji: { fontSize: 52 }, centerText: { textAlign: "center" }, primaryButton: { borderRadius: 13, paddingHorizontal: 18, paddingVertical: 10, backgroundColor: "#0B6A63", marginTop: 3 },
 });

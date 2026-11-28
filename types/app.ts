@@ -66,6 +66,20 @@ export interface LunchColleague {
   nome: string;
 }
 
+export type DominoInviteStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+
+export interface DominoInviteSummary {
+  id: string;
+  sender_id: string;
+  recipient_id: string;
+  sender_name: string;
+  recipient_name: string;
+  status: DominoInviteStatus;
+  expires_at: string;
+  created_at: string;
+  responded_at: string | null;
+}
+
 export type LunchInviteStatus = 'pending' | 'accepted' | 'unavailable' | 'meeting' | 'cancelled';
 
 export interface LunchInviteSummary {
