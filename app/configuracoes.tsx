@@ -17,6 +17,7 @@ import { getLunchReturnWarningMinutes, parseLunchReturnWarningMinutes } from '@/
 import { getLunchReminderMinutes, MAX_LUNCH_REMINDER_MINUTES, MIN_LUNCH_REMINDER_MINUTES } from '@/utils/alerts';
 import { updateRankingVisibility } from '@/services/ranking-service';
 import { checkForAppUpdate, getInstalledVersion, type AppUpdate } from '@/services/update-service';
+import { canScheduleExactAlarms, scheduleAlarmTestNotification } from '@/services/notification-service';
 
 const WORK_ALERT_OPTIONS = [
   { key: 'alerta_8h', label: 'Jornada completa (8h)' },
@@ -46,6 +47,8 @@ export default function ConfiguracoesScreen() {
   const [appUpdate, setAppUpdate] = useState<AppUpdate | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateMessage, setUpdateMessage] = useState('');
+  const [exactAlarmsAllowed, setExactAlarmsAllowed] = useState<boolean | null>(null);
+  const [alarmTestMessage, setAlarmTestMessage] = useState('');
   const prefs: AlertPreferences = profile?.preferencias_alerta || {};
   const schedules = getWorkSchedules(prefs, profile?.almoco_minutos ?? 60);
   const activeSchedule = getActiveWorkSchedule(prefs, profile?.almoco_minutos ?? 60);
@@ -69,6 +72,20 @@ export default function ConfiguracoesScreen() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setCustomLunchReminderMinutes(String(savedLunchReminderMinutes)); }, [profileId, savedLunchReminderMinutes]);
   useEffect(() => { if (profileId) void AsyncStorage.getItem(`olhaponto:${profileId}:biometric`).then((value) => setBiometricEnabled(value === 'true')).catch(() => setBiometricEnabled(false)); }, [profileId]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    void canScheduleExactAlarms().then(setExactAlarmsAllowed).catch(() => setExactAlarmsAllowed(false));
+  }, []);
+
+  const testAlarm = async () => {
+    setAlarmTestMessage('');
+    try {
+      await scheduleAlarmTestNotification();
+      setAlarmTestMessage('Teste agendado para daqui a 5 segundos.');
+    } catch {
+      setAlarmTestMessage('Não foi possível agendar o teste agora.');
+    }
+  };
 
   const savePreferences = async (patch: Partial<AlertPreferences>, columns: Record<string, number> = {}) => {
     if (!profile) return;
@@ -240,6 +257,12 @@ export default function ConfiguracoesScreen() {
         <PreferenceSwitch label="Aviso no fim da jornada programada" value={prefs.alerta_fim_jornada !== false} onChange={(value) => savePreferences({ alerta_fim_jornada: value })} />
         <AppText variant="tiny" color={colors.muted}>O aviso de bloqueio no limite pessoal — no máximo 10 horas — não pode ser desativado. Os alertas usam notificações locais e respeitam as permissões deste aparelho.</AppText>
         <PreferenceSwitch label="Som de alerta" value={prefs.som !== false} onChange={(value) => savePreferences({ som: value })} />
+        {exactAlarmsAllowed === false ? <>
+          <AppText variant="small" color={colors.muted}>Permita alarmes exatos nas configurações do Android para melhorar a pontualidade dos alertas.</AppText>
+          <ActionButton title="Abrir configuração de alarmes" variant="outline" onPress={() => { void Linking.openSettings().catch(() => undefined); }} />
+        </> : null}
+        <ActionButton title="Testar alarme" variant="outline" onPress={() => void testAlarm()} />
+        {alarmTestMessage ? <AppText variant="small" color={colors.muted}>{alarmTestMessage}</AppText> : null}
         <PreferenceSwitch label="Vibração" value={prefs.vibracao !== false} onChange={(value) => savePreferences({ vibracao: value })} />
         <PreferenceSwitch label="Rotação do contador Hoje" value={prefs.rotacao_contador !== false} onChange={(value) => savePreferences({ rotacao_contador: value })} />
         <AppText variant="tiny" color={colors.muted}>Desative para manter o contador sempre na posição vertical, mesmo ao girar o aparelho. A rotação fica limitada à tela Hoje.</AppText>

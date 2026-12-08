@@ -110,7 +110,7 @@ const config: ExpoConfig = {
   plugins: [
     "expo-asset",
     "expo-router",
-    "expo-notifications",
+    ["expo-notifications", { sounds: ["./assets/sounds/alarme_ponto.wav"] }],
     "expo-calendar",
     "expo-sharing",
     ["expo-local-authentication", { faceIDPermission: "Permitir que Olha o Ponto use o Face ID para proteger seu acesso." }],

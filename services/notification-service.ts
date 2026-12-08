@@ -23,6 +23,8 @@ if (Platform.OS !== 'web') {
 }
 
 export type AlertRouteLevel = '8h' | '9h' | '9h30' | '9h45' | '9h50' | '10h';
+export const ALARM_CHANNEL_ID = 'alarme-jornada-v1';
+const ALARM_SOUND = 'alarme_ponto';
 
 function levelForMinute(minute: number, limitMinutes: number): AlertRouteLevel {
   if (minute >= limitMinutes || minute >= 600) return '10h';
@@ -33,9 +35,33 @@ function levelForMinute(minute: number, limitMinutes: number): AlertRouteLevel {
   return '8h';
 }
 
+async function ensureAlarmChannel(vibrationEnabled = true): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(ALARM_CHANNEL_ID, {
+    name: 'Alarme de jornada',
+    description: 'Alarmes da volta do almoço, fim da jornada e limites de trabalho.',
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: vibrationEnabled ? [0, 700, 250, 700, 250, 700] : [],
+    sound: ALARM_SOUND,
+    bypassDnd: true,
+    audioAttributes: {
+      usage: Notifications.AndroidAudioUsage.ALARM,
+      contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+    },
+  });
+}
+
+export async function canScheduleExactAlarms(): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  const api = Notifications as typeof Notifications & { canScheduleExactAlarmsAsync?: () => Promise<boolean> };
+  if (!api.canScheduleExactAlarmsAsync) return true;
+  try { return await api.canScheduleExactAlarmsAsync(); } catch { return false; }
+}
+
 export async function prepareLocalNotifications(): Promise<{ granted: boolean; exactAlarms: boolean }> {
   if (Platform.OS === 'web') return { granted: false, exactAlarms: false };
   if (Platform.OS === 'android') {
+    await ensureAlarmChannel();
     await Notifications.setNotificationChannelAsync('work-alerts', {
       name: 'Alertas de jornada',
       description: 'Avisos importantes para encerrar a jornada no limite.',
@@ -58,10 +84,7 @@ export async function prepareLocalNotifications(): Promise<{ granted: boolean; e
   if (permission.status !== 'granted') permission = await Notifications.requestPermissionsAsync();
   let exactAlarms = true;
   if (Platform.OS === 'android') {
-    const api = Notifications as typeof Notifications & { canScheduleExactAlarmsAsync?: () => Promise<boolean> };
-    if (api.canScheduleExactAlarmsAsync) {
-      try { exactAlarms = await api.canScheduleExactAlarmsAsync(); } catch { exactAlarms = false; }
-    }
+    exactAlarms = await canScheduleExactAlarms();
   }
   return { granted: permission.status === 'granted', exactAlarms };
 }
@@ -72,6 +95,25 @@ function makeTrigger(date: Date, channelId: string): Notifications.DateTriggerIn
     date,
     ...(Platform.OS === 'android' ? { channelId } : {}),
   };
+}
+
+export async function scheduleAlarmTestNotification(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  await ensureAlarmChannel(true);
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Teste do alarme',
+      body: 'O alarme de jornada está funcionando.',
+      sound: ALARM_SOUND,
+      data: { type: 'alarm-test' },
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+      seconds: 5,
+      repeats: false,
+      ...(Platform.OS === 'android' ? { channelId: ALARM_CHANNEL_ID } : {}),
+    },
+  });
 }
 
 export async function cancelDayNotifications(): Promise<void> {
@@ -173,6 +215,9 @@ export async function scheduleDayNotifications(
       bypassDnd: false,
     });
   }
+  if (Platform.OS === 'android' && soundEnabled) await ensureAlarmChannel(vibrationEnabled);
+  const alarmChannelId = Platform.OS === 'android' && soundEnabled ? ALARM_CHANNEL_ID : channelId;
+  const alarmSound = Platform.OS === 'android' && soundEnabled ? ALARM_SOUND : soundEnabled ? 'default' : false;
   const start = entries.find((entry) => entry.tipo === 'entrada');
   if (!start) return;
 
@@ -189,10 +234,10 @@ export async function scheduleDayNotifications(
         content: {
           title: 'Jornada programada completa',
           body: `Sua jornada está prevista para terminar às ${workSchedule.end_time}. Registre a saída no horário da empresa e no app.`,
-          sound: soundEnabled ? 'default' : false,
+          sound: alarmSound,
           data: { type: 'shift-complete', level: '8h' satisfies AlertRouteLevel, user_id: userId, minutes: 0 },
         },
-        trigger: makeTrigger(fireAt, channelId),
+        trigger: makeTrigger(fireAt, alarmChannelId),
       });
     }
   }
@@ -221,10 +266,10 @@ export async function scheduleDayNotifications(
         body: reminderAt.getTime() < returnAt
           ? `Seu intervalo termina às ${new Intl.DateTimeFormat('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date(returnAt))}. Prepare-se para registrar a volta.`
           : 'Seu intervalo previsto terminou. Registre a volta para retomar o contador.',
-        sound: soundEnabled ? 'default' : false,
+        sound: alarmSound,
         data: { type: 'lunch-return', level: '8h' satisfies AlertRouteLevel, user_id: userId },
       },
-      trigger: makeTrigger(reminderAt, channelId),
+      trigger: makeTrigger(reminderAt, alarmChannelId),
     });
     return;
   }
@@ -249,8 +294,8 @@ export async function scheduleDayNotifications(
       ? { title: 'LIMITE ATINGIDO — bata a saída agora', body: `Você chegou a ${formatMinutesHHMM(limitMinutes)} horas trabalhadas. Pare e registre a saída imediatamente.` }
       : { title: minute >= 585 ? 'Olha o Ponto — hora de ir!' : minute >= 540 ? 'Atenção à sua jornada' : 'Jornada normal completa', body: `${formatMinutesHHMM(minute)} trabalhadas. ${left ? `Faltam ${formatMinutesHHMM(left)} para o limite.` : 'Registre sua saída agora.'}` };
     await Notifications.scheduleNotificationAsync({
-      content: { ...content, sound: soundEnabled ? 'default' : false, data: { type: 'work-alert', level, minutes: minute, user_id: userId } },
-      trigger: makeTrigger(fireAt, channelId),
+      content: { ...content, sound: alarmSound, data: { type: 'work-alert', level, minutes: minute, user_id: userId } },
+      trigger: makeTrigger(fireAt, alarmChannelId),
     });
   }
 }

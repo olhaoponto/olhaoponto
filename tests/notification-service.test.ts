@@ -20,16 +20,18 @@ vi.mock('expo-notifications', () => ({
   getPermissionsAsync: mocks.getPermissions,
   setNotificationChannelAsync: mocks.setChannel,
   AndroidImportance: { MAX: 5, HIGH: 4 },
-  SchedulableTriggerInputTypes: { DATE: 'date' },
+  AndroidAudioUsage: { ALARM: 'alarm' },
+  AndroidAudioContentType: { SONIFICATION: 'sonification' },
+  SchedulableTriggerInputTypes: { DATE: 'date', TIME_INTERVAL: 'timeInterval' },
 }));
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
+vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('../services/day-occurrence-service', () => ({ isDayOccurrenceActive: vi.fn().mockResolvedValue(false) }));
 vi.mock('../services/streak-service', () => ({ loadStreak: vi.fn().mockResolvedValue(null) }));
 
-import { scheduleDayNotifications, scheduleMeetingNotifications } from '../services/notification-service';
+import { scheduleAlarmTestNotification, scheduleDayNotifications, scheduleMeetingNotifications } from '../services/notification-service';
 import { DEFAULT_WORK_SCHEDULE } from '../utils/work-schedules';
 
-type ScheduledRequest = { content: { data?: { type?: string } }; trigger?: { date?: Date } };
+type ScheduledRequest = { content: { data?: { type?: string; [key: string]: unknown }; sound?: string | boolean | null }; trigger?: { date?: Date; channelId?: string; type?: string; seconds?: number; repeats?: boolean } };
 const at = (value: string) => new Date(value).toISOString();
 function entry(tipo: TimeEntry['tipo'], time: string): TimeEntry {
   return {
@@ -103,6 +105,17 @@ describe('scheduleDayNotifications', () => {
     expect(scheduled.some((request) => request.content.data?.type === 'lunch-start')).toBe(false);
   });
 
+  it('usa o canal de alarme no retorno do almoço quando o som está ligado', async () => {
+    await scheduleDayNotifications([entry('entrada', '08:00'), entry('saida_almoco', '11:30')], {
+      now: new Date('2026-11-05T12:15:00-03:00'),
+      soundEnabled: true,
+    });
+    const reminder = requests().find((request) => request.content.data?.type === 'lunch-return');
+    expect(reminder?.content.sound).toBe('alarme_ponto');
+    expect(reminder?.trigger).toMatchObject({ channelId: 'alarme-jornada-v1' });
+    expect(mocks.setChannel).toHaveBeenCalledWith('alarme-jornada-v1', expect.objectContaining({ sound: 'alarme_ponto', bypassDnd: true, importance: 5, audioAttributes: { usage: 'alarm', contentType: 'sonification' } }));
+  });
+
   it('agenda o aviso de jornada completa no horário final fixo mesmo que a entrada tenha sido atrasada', async () => {
     await scheduleDayNotifications([entry('entrada', '08:10')], {
       userId: 'user-1',
@@ -158,5 +171,13 @@ describe('scheduleDayNotifications', () => {
     expect(result).toEqual({ permissionGranted: true, scheduledCount: 1 });
     const reminder = requests().find((request) => request.content.data?.type === 'meeting-reminder');
     expect(reminder?.trigger?.date).toEqual(new Date('2026-11-07T16:25:00.000Z'));
+  });
+
+  it('agenda o teste do alarme para cinco segundos', async () => {
+    await scheduleAlarmTestNotification();
+    expect(mocks.schedule).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.objectContaining({ data: { type: 'alarm-test' }, sound: 'alarme_ponto' }),
+      trigger: expect.objectContaining({ type: 'timeInterval', seconds: 5, repeats: false, channelId: 'alarme-jornada-v1' }),
+    }));
   });
 });
