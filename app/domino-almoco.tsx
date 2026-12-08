@@ -14,7 +14,7 @@ import type { DominoInviteSummary, LunchColleague } from "@/types/app";
 import { cancelDominoInvite, listMyDominoInvites, sendDominoInvite, subscribeToDominoInvites } from "@/services/domino-invite-service";
 import { dominoInviteStateText, isDominoInviteActive } from "@/utils/domino-invite";
 import { loadActiveColleagues } from "@/services/communications-service";
-import { dimensoesCorrente, layoutCorrente } from "@/utils/domino-layout";
+import { dimensoesCorrente, escalaCorrente, layoutCorrente } from "@/utils/domino-layout";
 import {
   criarConfronto,
   iniciarMao,
@@ -35,9 +35,9 @@ import {
 const STORAGE_PREFIX = "olhaponto:";
 const STORAGE_SUFFIX = ":lunch-game-domino";
 const STORAGE_VERSION = 2;
-const MAX_STONE_SIDE = 44;
-const MIN_STONE_SIDE = 24;
-const STONE_SIDE_STEP = 2;
+const LADO_PROJETO_CORRENTE = 36;
+const ESCALA_MINIMA_CORRENTE = 0.55;
+const ESCALA_MAXIMA_CORRENTE = 3.05;
 const PLAYER_NAMES: Record<Jogador, string> = { 0: "Você", 1: "Marina", 2: "Rui", 3: "Zeca" };
 const BOT_AVATARS: Record<Exclude<Jogador, 0>, string> = { 1: "av-01", 2: "av-08", 3: "av-04" };
 const PIP_POSITIONS: Record<number, Array<[number, number]>> = {
@@ -296,17 +296,17 @@ export default function DominoLunchScreen() {
 
   const legalMoves = useMemo(() => estado && currentPlayer === 0 ? jogadasLegais(estado, 0) : [], [currentPlayer, estado]);
   const ends = useMemo(() => estado ? pontas(estado) : { esquerda: null, direita: null }, [estado]);
-  const layoutWidth = chainViewport.width || Math.max(88, width - 206);
+  const layoutWidth = chainViewport.width || Math.max(88, width - 16);
   const layoutHeight = chainViewport.height || 160;
-  const chainSide = useMemo(() => {
-    for (let candidato = MAX_STONE_SIDE; candidato >= MIN_STONE_SIDE; candidato -= STONE_SIDE_STEP) {
-      const dimensoes = dimensoesCorrente(layoutCorrente(24, layoutWidth, candidato, estado?.mesa.map((placed) => placed.pedra)), candidato);
-      if (dimensoes.width <= layoutWidth && dimensoes.height <= layoutHeight) return candidato;
-    }
-    return MIN_STONE_SIDE;
-  }, [estado?.mesa, layoutHeight, layoutWidth]);
-  const chainLayout = useMemo(() => layoutCorrente(estado?.mesa.length ?? 0, layoutWidth, chainSide, estado?.mesa.map((placed) => placed.pedra)), [estado?.mesa, chainSide, layoutWidth]);
-  const chainHeight = Math.max(78, dimensoesCorrente(chainLayout, chainSide).height + 4);
+  const larguraProjeto = layoutWidth / ESCALA_MINIMA_CORRENTE;
+  const chainLayout = useMemo(() => layoutCorrente(estado?.mesa.length ?? 0, larguraProjeto, LADO_PROJETO_CORRENTE, estado?.mesa.map((placed) => placed.pedra)), [estado?.mesa, larguraProjeto]);
+  const chainDimensions = useMemo(() => dimensoesCorrente(chainLayout, LADO_PROJETO_CORRENTE), [chainLayout]);
+  const chainScale = escalaCorrente(layoutWidth, layoutHeight, chainDimensions.width, chainDimensions.height, ESCALA_MINIMA_CORRENTE, ESCALA_MAXIMA_CORRENTE);
+  const chainZoom = useSharedValue(chainScale);
+  useEffect(() => { chainZoom.value = withTiming(chainScale, { duration: 320 }); }, [chainScale, chainZoom]);
+  const chainAnimatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: chainZoom.value }] }));
+  const chainWidth = Math.max(LADO_PROJETO_CORRENTE, chainDimensions.width);
+  const chainHeight = Math.max(LADO_PROJETO_CORRENTE, chainDimensions.height);
   const legalAtEnd = useMemo(() => ({
     esquerda: legalMoves.some((move) => move.lado === "esquerda"),
     direita: legalMoves.some((move) => move.lado === "direita"),
@@ -374,10 +374,10 @@ export default function DominoLunchScreen() {
           const { width: measuredWidth, height: measuredHeight } = event.nativeEvent.layout;
           if (measuredWidth !== chainViewport.width || measuredHeight !== chainViewport.height) setChainViewport({ width: measuredWidth, height: measuredHeight });
         }}>
-          {estado.mesa.length ? <View style={{ height: chainHeight, width: layoutWidth, position: "relative" }}>{estado.mesa.map((placed, index) => {
+          {estado.mesa.length ? <Animated.View style={[{ height: chainHeight, width: chainWidth, position: "relative" }, chainAnimatedStyle]}>{estado.mesa.map((placed, index) => {
             const position = chainLayout[index];
-            return <View key={`${placed.pedra.id}-${index}`} style={{ position: "absolute", left: position.x, top: position.y }}><DominoStone pedra={placed.pedra} values={{ esquerda: placed.esquerda, direita: placed.direita }} compact stoneSide={chainSide / 2} vertical={position.vertical} sentido={position.sentido} animate={placed.pedra.id === lastPlacedId} /></View>;
-          })}</View> : <AppText variant="small" color="#D9F2E5">A primeira pedra abre a mesa.</AppText>}
+            return <View key={`${placed.pedra.id}-${index}`} style={{ position: "absolute", left: position.x, top: position.y }}><DominoStone pedra={placed.pedra} values={{ esquerda: placed.esquerda, direita: placed.direita }} compact stoneSide={LADO_PROJETO_CORRENTE / 2} vertical={position.vertical} sentido={position.sentido} animate={placed.pedra.id === lastPlacedId} /></View>;
+          })}</Animated.View> : <AppText variant="small" color="#D9F2E5">A primeira pedra abre a mesa.</AppText>}
         </View>
         <View style={styles.endsRow}><View style={[styles.endHighlight, legalAtEnd.esquerda && styles.endHighlightOn]}><AppText variant="tiny" color="#FFF5D8">◀ {ends.esquerda ?? "·"}</AppText></View><View style={[styles.endHighlight, legalAtEnd.direita && styles.endHighlightOn]}><AppText variant="tiny" color="#FFF5D8">{ends.direita ?? "·"} ▶</AppText></View></View>
       </GradientFelt>
@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
   yourSeat: { width: 48, alignItems: "center", padding: 0, borderRadius: 16 }, yourAvatar: { borderWidth: 2, borderColor: "#E7B84B", borderRadius: 19, padding: 1 },
   seatName: { fontWeight: "800", marginTop: 1, fontSize: 11 },
   opening: { alignSelf: "center", marginTop: 58, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10, backgroundColor: "#0D4933AA" },
-  chainViewport: { flex: 1, minHeight: 90, alignItems: "center", justifyContent: "center", overflow: "hidden", marginHorizontal: 62, marginTop: 2, marginBottom: 2 },
+  chainViewport: { flex: 1, minHeight: 90, alignItems: "center", justifyContent: "center", overflow: "hidden", marginHorizontal: 0, marginTop: 2, marginBottom: 2 },
   stone: { borderRadius: 10, shadowColor: "#1A251F", shadowOpacity: 0.34, shadowRadius: 6, shadowOffset: { width: 2, height: 4 }, elevation: 6 },
   dimmedStone: { opacity: 0.6 }, highlightedStone: { borderWidth: 2, borderColor: "#E7B84B", shadowColor: "#E7B84B", shadowOpacity: 0.85, shadowRadius: 10 },
   stoneFace: { position: "absolute", left: 0, top: 0, flexDirection: "column", alignItems: "center", justifyContent: "space-around", borderRadius: 10, backgroundColor: "#FBF7EC", borderWidth: 1, borderColor: "#D8C9A3", overflow: "hidden" },

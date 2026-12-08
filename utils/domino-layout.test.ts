@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dimensoesCorrente, layoutCorrente, type PedraDeLayout, type PosicaoCorrente } from "./domino-layout";
+import { dimensoesCorrente, escalaCorrente, layoutCorrente, type PedraDeLayout, type PosicaoCorrente } from "./domino-layout";
 
 type LadoFisico = "esquerda" | "direita" | "topo" | "base";
 type Ponta = "esquerda" | "direita";
@@ -89,6 +89,24 @@ describe("layoutCorrente", () => {
   it("retorna vazio para dimensões inválidas", () => {
     expect(layoutCorrente(3, 0, 44)).toEqual([]);
     expect(layoutCorrente(0, 220, 44)).toEqual([]);
+  });
+});
+
+describe("escalaCorrente", () => {
+  it("respeita o zoom mínimo e máximo", () => {
+    expect(escalaCorrente(300, 500, 20, 30)).toBe(3.05);
+    expect(escalaCorrente(300, 500, 1000, 900)).toBe(0.55);
+  });
+
+  it("nunca aumenta quando o conteúdo da corrente cresce", () => {
+    const escalas = [
+      escalaCorrente(300, 500, 30, 36),
+      escalaCorrente(300, 500, 180, 36),
+      escalaCorrente(300, 500, 360, 72),
+      escalaCorrente(300, 500, 720, 108),
+    ];
+    expect(escalas).toEqual([...escalas].sort((a, b) => b - a));
+    expect(escalas.every((escala) => escala >= 0.55 && escala <= 3.05)).toBe(true);
   });
 });
 

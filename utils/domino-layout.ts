@@ -17,6 +17,26 @@ export type DimensoesCorrente = {
 };
 
 /**
+ * Calcula o zoom da corrente a partir do conteúdo em unidades de projeto.
+ * O resultado é limitado para manter a primeira pedra grande e impedir que
+ * uma corrente longa fique menor do que a leitura mínima da mesa.
+ */
+export function escalaCorrente(
+  larguraDisponivel: number,
+  alturaDisponivel: number,
+  larguraConteudo: number,
+  alturaConteudo: number,
+  escalaMinima = 0.55,
+  escalaMaxima = 3.05,
+): number {
+  const minimo = Math.min(escalaMinima, escalaMaxima);
+  const maximo = Math.max(escalaMinima, escalaMaxima);
+  if (larguraDisponivel <= 0 || alturaDisponivel <= 0 || larguraConteudo <= 0 || alturaConteudo <= 0) return minimo;
+  const escalaNatural = Math.min(larguraDisponivel / larguraConteudo, alturaDisponivel / alturaConteudo);
+  return Math.max(minimo, Math.min(maximo, escalaNatural));
+}
+
+/**
  * `ladoPedra` é o comprimento da pedra deitada. Uma pedra em pé ocupa
  * metade desse comprimento na largura e o comprimento inteiro na altura.
  * Cada fileira alterna o sentido (campo `sentido`); a pedra na curva e as
