@@ -3,7 +3,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import { AppState, Image, Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import Animated, { SlideInDown, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { AppText, ScreenShell, useAppColors } from "@/components/ui";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -168,10 +168,11 @@ function TimerPill({ closesAt, onExpired }: { closesAt: string | null; onExpired
 
 function ScoreCard({ label, confronto, dupla, accent }: { label: string; confronto: Confronto; dupla: "A" | "B"; accent: string }) {
   const pontos = confronto.pontos[dupla];
-  return <View style={[styles.scoreCard, { borderColor: `${accent}99` }]}>
-    <View style={styles.scoreHeading}><AppText variant="tiny" color="#9CB8AE" style={styles.scoreLabel}>{label}</AppText><AppText variant="title" color="#FFF5D8">{pontos}</AppText></View>
-    <View style={styles.steps}>{[0, 3, 5].map((step) => <View key={step} style={[styles.step, pontos >= step && styles.stepOn, { backgroundColor: pontos >= step ? accent : "#FFFFFF20" }]} />)}</View>
-    <View style={styles.pieceDots}><AppText variant="tiny" color="#9CB8AE">PEÇAS</AppText>{[0, 1].map((index) => <View key={index} style={[styles.pieceDot, index < confronto.pecas[dupla] && { backgroundColor: accent, borderColor: accent }]} />)}</View>
+  return <View style={styles.scoreCard}>
+    <AppText variant="tiny" color={accent} style={styles.scoreLabel}>{label}</AppText>
+    <AppText variant="subtitle" color="#FFF5D8" style={styles.scoreNumber}>{pontos}</AppText>
+    <View style={styles.steps}>{[0, 3, 5].map((step) => <View key={step} style={[styles.step, { backgroundColor: pontos >= step ? accent : "#FFFFFF28" }]} />)}</View>
+    <View style={styles.pieceDots}>{[0, 1].map((index) => <View key={index} style={[styles.pieceDot, index < confronto.pecas[dupla] && { backgroundColor: accent, borderColor: accent }]} />)}</View>
   </View>;
 }
 
@@ -180,31 +181,19 @@ function AvatarSeat({ jogador, estado, active, accent, positionStyle }: { jogado
   return <View style={[styles.seat, positionStyle, active && styles.activeSeat]}>
     <View style={[styles.seatAvatar, { borderColor: accent }]}>{avatar ? <Image source={avatar.source} resizeMode="cover" style={styles.seatImage} /> : null}</View>
     <AppText variant="tiny" color="#FFF5D8" style={styles.seatName}>{PLAYER_NAMES[jogador]}</AppText>
-    <View style={styles.miniStones}>{Array.from({ length: estado.maos[jogador].length }, (_, index) => <View key={index} style={styles.miniStone} />)}</View>
+    <View style={styles.countBadge}><AppText variant="tiny" color="#FFF5D8">{estado.maos[jogador].length}</AppText></View>
   </View>;
 }
 
 function YourSeat({ estado }: { estado: EstadoMao }) {
   return <View style={[styles.yourSeat, estado.vez === 0 && styles.activeSeat]}>
-    <View style={styles.yourAvatar}><UserAvatar size={48} /></View>
+    <View style={styles.yourAvatar}><UserAvatar size={34} /></View>
     <AppText variant="tiny" color="#FFF5D8" style={styles.seatName}>Você</AppText>
   </View>;
 }
 
 function GradientFelt({ children }: { children: React.ReactNode }) {
-  return <View style={styles.tableFrame}>
-    <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">
-      <Defs><LinearGradient id="woodGradient" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#8A5A32" /><Stop offset="0.5" stopColor="#5A3820" /><Stop offset="1" stopColor="#7B4E2B" /></LinearGradient></Defs>
-      <Path d="M0 0 H1000 V1000 H0 Z" fill="url(#woodGradient)" />
-    </Svg>
-    <View style={styles.feltWrap}>
-      <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">
-        <Defs><RadialGradient id="feltGradient" cx="50%" cy="42%" r="72%"><Stop offset="0" stopColor="#2F9A66" /><Stop offset="0.68" stopColor="#1F7549" /><Stop offset="1" stopColor="#124A2E" /></RadialGradient></Defs>
-        <Path d="M0 0 H1000 V1000 H0 Z" fill="url(#feltGradient)" />
-      </Svg>
-      {children}
-    </View>
-  </View>;
+  return <View style={styles.tableFrame}>{children}</View>;
 }
 
 export default function DominoLunchScreen() {
@@ -367,7 +356,7 @@ export default function DominoLunchScreen() {
   const humanTurn = estado.vez === 0 && !estado.resolvida && !estado.confronto.vencedor;
   const selectedMoves = selectedTileId ? legalMoves.filter((move) => move.pedraId === selectedTileId) : [];
   const winnerName = estado.confronto.vencedor ? (estado.confronto.vencedor === "A" ? "Nós vencemos!" : "Eles venceram!") : null;
-  const statusText = estado.resolvida ? resultadoLabel(estado) : humanTurn ? `Sua vez · ${legalMoves.length} jogada${legalMoves.length === 1 ? "" : "s"}` : `Vez de ${jogadorNome(estado.vez)}`;
+  const statusText = estado.resolvida ? resultadoLabel(estado) : humanTurn ? "Sua vez · toque na ponta" : `Vez de ${jogadorNome(estado.vez)}`;
   const currentDominoInvite = dominoInvites
     .filter((invite) => invite.sender_id === userId && isDominoInviteActive(invite.expires_at))
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
@@ -375,8 +364,7 @@ export default function DominoLunchScreen() {
 
   return <ScreenShell scroll={false} edges={["top", "left", "right", "bottom"]} contentStyle={[styles.page, { backgroundColor: colors.background }]}>
     <View style={styles.screen}>
-      <View style={styles.header}><Pressable onPress={() => router.replace("/jogo-almoco")} style={styles.back}><AppText style={styles.backText}>‹</AppText></Pressable><View style={styles.titleBlock}><AppText variant="tiny" color="#7FD6B0" style={styles.eyebrow}>DOMINÓ 2 × 2</AppText><AppText variant="title" color="#FFF5D8">Mesa do almoço</AppText></View><TimerPill closesAt={lunchState.closesAt} onExpired={() => setExpired(true)} /></View>
-      <View style={styles.scoreRow}><ScoreCard label="NÓS" confronto={estado.confronto} dupla="A" accent="#E7B84B" /><ScoreCard label="ELES" confronto={estado.confronto} dupla="B" accent="#F08A5D" /></View>
+      <View style={styles.header}><Pressable onPress={() => router.replace("/jogo-almoco")} style={styles.back}><AppText style={styles.backText}>‹</AppText></Pressable><View style={styles.scoreRow}><ScoreCard label="NÓS" confronto={estado.confronto} dupla="A" accent="#E7B84B" /><ScoreCard label="ELES" confronto={estado.confronto} dupla="B" accent="#F08A5D" /></View><TimerPill closesAt={lunchState.closesAt} onExpired={() => setExpired(true)} /></View>
       <GradientFelt>
         <AvatarSeat jogador={2} estado={estado} active={estado.vez === 2} accent="#E7B84B" positionStyle={styles.topSeat} />
         <AvatarSeat jogador={1} estado={estado} active={estado.vez === 1} accent="#F08A5D" positionStyle={styles.leftSeat} />
@@ -391,16 +379,14 @@ export default function DominoLunchScreen() {
             return <View key={`${placed.pedra.id}-${index}`} style={{ position: "absolute", left: position.x, top: position.y }}><DominoStone pedra={placed.pedra} values={{ esquerda: placed.esquerda, direita: placed.direita }} compact stoneSide={chainSide / 2} vertical={position.vertical} sentido={position.sentido} animate={placed.pedra.id === lastPlacedId} /></View>;
           })}</View> : <AppText variant="small" color="#D9F2E5">A primeira pedra abre a mesa.</AppText>}
         </View>
-        <View style={styles.endsRow}><View style={[styles.endHighlight, legalAtEnd.esquerda && styles.endHighlightOn]}><AppText variant="subtitle" color="#FFF5D8">{ends.esquerda ?? "·"}</AppText><AppText variant="tiny" color="#9CB8AE">PONTA</AppText></View><View style={[styles.endHighlight, legalAtEnd.direita && styles.endHighlightOn]}><AppText variant="subtitle" color="#FFF5D8">{ends.direita ?? "·"}</AppText><AppText variant="tiny" color="#9CB8AE">PONTA</AppText></View></View>
+        <View style={styles.endsRow}><View style={[styles.endHighlight, legalAtEnd.esquerda && styles.endHighlightOn]}><AppText variant="tiny" color="#FFF5D8">◀ {ends.esquerda ?? "·"}</AppText></View><View style={[styles.endHighlight, legalAtEnd.direita && styles.endHighlightOn]}><AppText variant="tiny" color="#FFF5D8">{ends.direita ?? "·"} ▶</AppText></View></View>
       </GradientFelt>
-      <View style={styles.statusRow}><AppText variant="small" color={estado.resolvida ? "#B87333" : "#5FE0C2"} style={styles.statusText}>{winnerName ?? statusText}</AppText>{currentDominoInvite?.status === "accepted" || currentDominoInvite?.status === "declined" ? <AppText variant="tiny" color="#9CB8AE" style={styles.inviteStatus}>{dominoInviteStateText(currentDominoInvite.status, inviteName)}</AppText> : currentDominoInvite?.status === "pending" ? <View style={styles.inviteActions}><AppText variant="tiny" color="#9CB8AE">{dominoInviteStateText("pending", inviteName)}</AppText><Pressable onPress={() => void cancelInvite(currentDominoInvite)} disabled={inviteBusy} style={styles.cancelInviteButton}><AppText variant="tiny" color="#F3B29C">Cancelar</AppText></Pressable></View> : <Pressable onPress={() => void openDominoInvite()} style={styles.inviteChip}><AppText variant="tiny" color="#9CB8AE">Convidar colega</AppText></Pressable>}</View>
+      <View style={styles.bottomBar}><YourSeat estado={estado} /><View style={styles.statusRow}><AppText variant="small" color={estado.resolvida ? "#B87333" : "#5FE0C2"} style={styles.statusText}>{winnerName ?? statusText}</AppText>{currentDominoInvite?.status === "accepted" || currentDominoInvite?.status === "declined" ? <AppText variant="tiny" color="#9CB8AE" style={styles.inviteStatus}>{dominoInviteStateText(currentDominoInvite.status, inviteName)}</AppText> : currentDominoInvite?.status === "pending" ? <View style={styles.inviteActions}><AppText variant="tiny" color="#9CB8AE">{dominoInviteStateText("pending", inviteName)}</AppText><Pressable onPress={() => void cancelInvite(currentDominoInvite)} disabled={inviteBusy} style={styles.cancelInviteButton}><AppText variant="tiny" color="#F3B29C">Cancelar</AppText></Pressable></View> : <Pressable onPress={() => void openDominoInvite()} style={styles.inviteChip}><AppText variant="tiny" color="#9CB8AE">Convidar colega</AppText></Pressable>}</View></View>
       {inviteNotice ? <AppText variant="tiny" color="#5FE0C2" style={styles.inviteNotice}>{inviteNotice}</AppText> : null}
       {inviteError ? <AppText variant="tiny" color="#F3B29C" style={styles.inviteNotice}>{inviteError}</AppText> : null}
       {estado.resolvida ? <View style={styles.resultCard}><AppText variant="subtitle" color="#173B39">{resultadoLabel(estado)}</AppText>{estado.confronto.vencedor ? <AppText variant="body" color="#0B6A63">{winnerName}</AppText> : null}<Pressable onPress={estado.confronto.vencedor ? newMatch : nextHand} style={styles.primaryButton}><AppText variant="small" color="#FFFFFF">{estado.confronto.vencedor ? "Nova partida" : "Próxima mão"}</AppText></Pressable></View> : null}
-      <YourSeat estado={estado} />
-      <View style={styles.handHeader}><AppText variant="tiny" color="#5FE0C2">SUA MÃO · {estado.maos[0].length}</AppText><AppText variant="tiny" color="#9CB8AE">{humanTurn ? "TOQUE NA PONTA PARA JOGAR" : "AGUARDE"}</AppText></View>
       <View style={styles.hand}>{estado.maos[0].map((pedra) => { const moves = legalMoves.filter((move) => move.pedraId === pedra.id); const highlighted = moves.length > 0; return <View key={pedra.id} style={styles.handItem}><DominoStone pedra={pedra} highlighted={highlighted} dimmed={!highlighted} animate={pedra.id === lastPlacedId} onPress={() => chooseTile(pedra.id)} />{selectedTileId === pedra.id && selectedMoves.length > 1 ? <View style={styles.sidePicker}>{selectedMoves.map((move) => <Pressable key={move.lado} onPress={() => applyMove(move)} style={styles.sideButton}><AppText variant="tiny" color="#FFF5D8">{move.lado === "esquerda" ? `← ${ends.esquerda}` : `${ends.direita} →`}</AppText></Pressable>)}</View> : null}</View>; })}</View>
-      <Pressable disabled={!humanTurn || legalMoves.length > 0} onPress={pass} style={[styles.passButton, (!humanTurn || legalMoves.length > 0) && styles.disabled]}><AppText variant="small" color="#FFF5D8">Passar</AppText></Pressable>
+      {humanTurn && legalMoves.length === 0 ? <Pressable onPress={pass} style={styles.passButton}><AppText variant="small" color="#FFF5D8">Passar</AppText></Pressable> : null}
       <Modal visible={inviteModal} transparent animationType="fade" onRequestClose={() => setInviteModal(false)}>
         <View style={styles.inviteBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setInviteModal(false)} accessibilityRole="button" accessibilityLabel="Fechar lista de colegas" /><View style={styles.inviteModal}><View style={styles.inviteModalHeader}><AppText variant="subtitle" color="#FFF5D8">Convidar parceiro</AppText><Pressable onPress={() => setInviteModal(false)}><AppText variant="subtitle" color="#9CB8AE">×</AppText></Pressable></View>{loadingColleagues ? <AppText variant="small" color="#9CB8AE">Carregando colegas...</AppText> : colleagues.length ? colleagues.map((colleague) => <Pressable key={colleague.id} onPress={() => void inviteColleague(colleague)} disabled={inviteBusy} style={styles.colleagueRow}><AppText variant="body" color="#FFF5D8" style={{ flex: 1 }}>{colleague.nome}</AppText><AppText variant="small" color="#5FE0C2">Convidar</AppText></Pressable>) : <AppText variant="small" color="#9CB8AE">Nenhum colega ativo para convidar.</AppText>}{inviteError ? <AppText variant="small" color="#F3B29C">{inviteError}</AppText> : null}</View></View>
       </Modal>
@@ -410,35 +396,34 @@ export default function DominoLunchScreen() {
 
 const styles = StyleSheet.create({
   page: { padding: 0 },
-  screen: { flex: 1, padding: 12, gap: 6 },
-  header: { flexDirection: "row", alignItems: "center", gap: 9 },
-  back: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#6D4029", alignItems: "center", justifyContent: "center" },
-  backText: { color: "#FFF5D8", fontSize: 30, lineHeight: 32 }, titleBlock: { flex: 1 }, eyebrow: { letterSpacing: 1.4, fontWeight: "800" },
-  timerPill: { alignItems: "flex-end", paddingHorizontal: 9, paddingVertical: 6, borderRadius: 13, backgroundColor: "#173B39" },
-  scoreRow: { flexDirection: "row", gap: 8 }, scoreCard: { flex: 1, padding: 8, borderRadius: 14, backgroundColor: "#16553A", borderWidth: 1.5 },
-  scoreHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }, scoreLabel: { fontWeight: "800", letterSpacing: 1 },
-  steps: { flexDirection: "row", gap: 3, marginTop: 3 }, step: { flex: 1, height: 5, borderRadius: 3 }, stepOn: { shadowColor: "#FFF5D8", shadowOpacity: 0.55, shadowRadius: 4 },
-  pieceDots: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }, pieceDot: { width: 9, height: 9, borderRadius: 5, borderWidth: 1, borderColor: "#FFFFFF70", backgroundColor: "#FFFFFF18" },
-  tableFrame: { minHeight: 250, flex: 1, overflow: "hidden", borderRadius: 40, padding: 12, position: "relative", backgroundColor: "#5A3820", shadowColor: "#321D10", shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 7 } },
-  feltWrap: { flex: 1, overflow: "hidden", borderRadius: 28, borderWidth: 2, borderColor: "#0B3B27", padding: 10, position: "relative", shadowColor: "#061E13", shadowOpacity: 0.65, shadowRadius: 12, shadowOffset: { width: 0, height: 0 } },
-  seat: { position: "absolute", alignItems: "center", width: 74, zIndex: 2, padding: 3, borderRadius: 16 },
-  topSeat: { top: 4, left: "50%", marginLeft: -37 }, leftSeat: { left: 2, top: "39%" }, rightSeat: { right: 2, top: "39%" },
+  screen: { flex: 1, padding: 8, gap: 5 },
+  header: { height: 42, flexDirection: "row", alignItems: "center", gap: 8 },
+  back: { width: 38, height: 34, borderRadius: 18, backgroundColor: "#6D4029", alignItems: "center", justifyContent: "center" },
+  backText: { color: "#FFF5D8", fontSize: 28, lineHeight: 30 },
+  timerPill: { minWidth: 74, alignItems: "center", paddingHorizontal: 7, paddingVertical: 4, borderRadius: 13, backgroundColor: "#173B39" },
+  scoreRow: { flex: 1, flexDirection: "row", justifyContent: "center", gap: 3, minWidth: 0 }, scoreCard: { flex: 1, maxWidth: 132, height: 34, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 4, borderRadius: 17, backgroundColor: "#16553A" },
+  scoreLabel: { fontWeight: "800", letterSpacing: 0.4 }, scoreNumber: { fontWeight: "800" },
+  steps: { width: 31, flexDirection: "row", gap: 2 }, step: { flex: 1, height: 5, borderRadius: 3 },
+  pieceDots: { flexDirection: "row", gap: 3 }, pieceDot: { width: 8, height: 8, borderRadius: 5, borderWidth: 1, borderColor: "#FFFFFF70", backgroundColor: "#FFFFFF18" },
+  tableFrame: { minHeight: 0, flex: 1, overflow: "hidden", borderRadius: 22, borderWidth: 3, borderColor: "#6B4428", position: "relative", backgroundColor: "#1F7549" },
+  seat: { position: "absolute", alignItems: "center", width: 58, zIndex: 2, padding: 2, borderRadius: 16 },
+  topSeat: { top: 8, left: "50%", marginLeft: -29 }, leftSeat: { left: 8, top: 82 }, rightSeat: { right: 8, top: 82 },
   activeSeat: { backgroundColor: "#E7B84B55", shadowColor: "#E7B84B", shadowOpacity: 0.9, shadowRadius: 12 },
-  seatAvatar: { width: 48, height: 48, borderRadius: 24, overflow: "hidden", borderWidth: 3 }, seatImage: { width: 48, height: 48 },
-  yourSeat: { alignSelf: "center", alignItems: "center", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 16 }, yourAvatar: { borderWidth: 3, borderColor: "#E7B84B", borderRadius: 28, padding: 1 },
-  seatName: { fontWeight: "800", marginTop: 1 }, miniStones: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", maxWidth: 65, gap: 2, marginTop: 2 },
-  miniStone: { width: 7, height: 12, borderRadius: 2, backgroundColor: "#D9C5A0", borderWidth: 1, borderColor: "#69462E" },
-  opening: { alignSelf: "center", marginTop: 66, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10, backgroundColor: "#0D4933AA" },
-  chainViewport: { flex: 1, minHeight: 90, alignItems: "center", justifyContent: "center", overflow: "hidden", marginHorizontal: 80, marginTop: 2, marginBottom: 2 },
+  seatAvatar: { width: 34, height: 34, borderRadius: 17, overflow: "hidden", borderWidth: 2 }, seatImage: { width: 34, height: 34 },
+  countBadge: { position: "absolute", right: 0, top: 28, width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "#102522" },
+  yourSeat: { width: 48, alignItems: "center", padding: 0, borderRadius: 16 }, yourAvatar: { borderWidth: 2, borderColor: "#E7B84B", borderRadius: 19, padding: 1 },
+  seatName: { fontWeight: "800", marginTop: 1, fontSize: 11 },
+  opening: { alignSelf: "center", marginTop: 58, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10, backgroundColor: "#0D4933AA" },
+  chainViewport: { flex: 1, minHeight: 90, alignItems: "center", justifyContent: "center", overflow: "hidden", marginHorizontal: 62, marginTop: 2, marginBottom: 2 },
   stone: { borderRadius: 10, shadowColor: "#1A251F", shadowOpacity: 0.34, shadowRadius: 6, shadowOffset: { width: 2, height: 4 }, elevation: 6 },
   dimmedStone: { opacity: 0.6 }, highlightedStone: { borderWidth: 2, borderColor: "#E7B84B", shadowColor: "#E7B84B", shadowOpacity: 0.85, shadowRadius: 10 },
   stoneFace: { position: "absolute", left: 0, top: 0, flexDirection: "column", alignItems: "center", justifyContent: "space-around", borderRadius: 10, backgroundColor: "#FBF7EC", borderWidth: 1, borderColor: "#D8C9A3", overflow: "hidden" },
   stoneDivider: { position: "absolute", left: 0, right: 0, top: "50%", height: 2, marginTop: -1, backgroundColor: "#B9A97F" }, stonePin: { position: "absolute", top: "50%", left: "50%", width: 6, height: 6, marginLeft: -3, marginTop: -3, borderRadius: 3, backgroundColor: "#C9A24A", borderWidth: 1, borderColor: "#A27A2D" },
-  endsRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 80, marginBottom: 8 }, endHighlight: { minWidth: 58, alignItems: "center", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: "#FFFFFF28" },
+  endsRow: { position: "absolute", left: 14, right: 14, bottom: 10, flexDirection: "row", justifyContent: "space-between" }, endHighlight: { minWidth: 54, alignItems: "center", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, borderWidth: 1, borderColor: "#FFFFFF35" },
   endHighlightOn: { borderColor: "#E7B84B", backgroundColor: "#E7B84B35", shadowColor: "#E7B84B", shadowOpacity: 0.8, shadowRadius: 8 },
-  statusRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 30, gap: 6 }, statusText: { flex: 1, fontWeight: "700" }, inviteChip: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, backgroundColor: "#1B332E" }, inviteActions: { alignItems: "flex-end", gap: 3 }, inviteStatus: { maxWidth: 190, textAlign: "right" }, cancelInviteButton: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 7, backgroundColor: "#1B332E" }, inviteNotice: { textAlign: "right" },
-  resultCard: { alignItems: "center", gap: 4, padding: 8, borderRadius: 14, backgroundColor: "#FFF6DE", borderWidth: 1, borderColor: "#E7B84B" }, handHeader: { flexDirection: "row", justifyContent: "space-between" },
-  hand: { minHeight: 78, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "flex-start", gap: 7 }, handItem: { alignItems: "center", minHeight: 76 }, sidePicker: { position: "absolute", top: 74, zIndex: 5, flexDirection: "row", gap: 4 },
-  sideButton: { paddingHorizontal: 6, paddingVertical: 4, borderRadius: 8, backgroundColor: "#6D4029", borderWidth: 1, borderColor: "#E7B84B" }, passButton: { alignSelf: "center", paddingHorizontal: 26, paddingVertical: 9, borderRadius: 15, backgroundColor: "#6D4029", borderWidth: 2, borderColor: "#B87942" }, inviteBackdrop: { flex: 1, backgroundColor: "#081A1880", justifyContent: "center", padding: 18 }, inviteModal: { width: "100%", maxWidth: 420, alignSelf: "center", gap: 12, padding: 18, borderRadius: 18, backgroundColor: "#173B39", borderWidth: 1, borderColor: "#2E6C5C" }, inviteModalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, colleagueRow: { minHeight: 52, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#9CB8AE55", gap: 12 },
-  disabled: { opacity: 0.38 }, centerPage: { flex: 1, justifyContent: "center", alignItems: "center", padding: 22, backgroundColor: "#E4F5F2", gap: 10 }, heroEmoji: { fontSize: 52 }, centerText: { textAlign: "center" }, primaryButton: { borderRadius: 13, paddingHorizontal: 18, paddingVertical: 10, backgroundColor: "#0B6A63", marginTop: 3 },
+  bottomBar: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 8 }, statusRow: { flex: 1, minHeight: 38, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 5 }, statusText: { flex: 1, fontWeight: "700" }, inviteChip: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, backgroundColor: "#1B332E" }, inviteActions: { alignItems: "flex-end", gap: 3 }, inviteStatus: { maxWidth: 150, textAlign: "right" }, cancelInviteButton: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 7, backgroundColor: "#1B332E" }, inviteNotice: { textAlign: "right" },
+  resultCard: { alignItems: "center", gap: 4, padding: 8, borderRadius: 14, backgroundColor: "#FFF6DE", borderWidth: 1, borderColor: "#E7B84B" },
+  hand: { minHeight: 72, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "flex-start", gap: 5 }, handItem: { alignItems: "center", minHeight: 72 }, sidePicker: { position: "absolute", bottom: 72, zIndex: 5, flexDirection: "row", gap: 4 },
+  sideButton: { paddingHorizontal: 6, paddingVertical: 4, borderRadius: 8, backgroundColor: "#6D4029", borderWidth: 1, borderColor: "#E7B84B" }, passButton: { alignSelf: "center", paddingHorizontal: 24, paddingVertical: 7, borderRadius: 15, backgroundColor: "#6D4029", borderWidth: 2, borderColor: "#B87942" }, inviteBackdrop: { flex: 1, backgroundColor: "#081A1880", justifyContent: "center", padding: 18 }, inviteModal: { width: "100%", maxWidth: 420, alignSelf: "center", gap: 12, padding: 18, borderRadius: 18, backgroundColor: "#173B39", borderWidth: 1, borderColor: "#2E6C5C" }, inviteModalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" }, colleagueRow: { minHeight: 52, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#9CB8AE55", gap: 12 },
+  centerPage: { flex: 1, justifyContent: "center", alignItems: "center", padding: 22, backgroundColor: "#0B211D", gap: 10 }, heroEmoji: { fontSize: 52 }, centerText: { textAlign: "center", color: "#FFF5D8" }, primaryButton: { borderRadius: 13, paddingHorizontal: 18, paddingVertical: 10, backgroundColor: "#0B6A63", marginTop: 3 },
 });
