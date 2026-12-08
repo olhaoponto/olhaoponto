@@ -36,8 +36,10 @@ const STORAGE_PREFIX = "olhaponto:";
 const STORAGE_SUFFIX = ":lunch-game-domino";
 const STORAGE_VERSION = 2;
 const LADO_PROJETO_CORRENTE = 36;
-const ESCALA_MINIMA_CORRENTE = 0.55;
+const ESCALA_MINIMA_CORRENTE = 1.1;
 const ESCALA_MAXIMA_CORRENTE = 3.05;
+const CORRENTE_PADDING_HORIZONTAL = 12;
+const CORRENTE_PADDING_VERTICAL = 8;
 const PLAYER_NAMES: Record<Jogador, string> = { 0: "Você", 1: "Marina", 2: "Rui", 3: "Zeca" };
 const BOT_AVATARS: Record<Exclude<Jogador, 0>, string> = { 1: "av-01", 2: "av-08", 3: "av-04" };
 const PIP_POSITIONS: Record<number, Array<[number, number]>> = {
@@ -296,8 +298,8 @@ export default function DominoLunchScreen() {
 
   const legalMoves = useMemo(() => estado && currentPlayer === 0 ? jogadasLegais(estado, 0) : [], [currentPlayer, estado]);
   const ends = useMemo(() => estado ? pontas(estado) : { esquerda: null, direita: null }, [estado]);
-  const layoutWidth = chainViewport.width || Math.max(88, width - 16);
-  const layoutHeight = chainViewport.height || 160;
+  const layoutWidth = chainViewport.width || Math.max(88, width - 16 - CORRENTE_PADDING_HORIZONTAL * 2);
+  const layoutHeight = chainViewport.height || Math.max(64, 160 - CORRENTE_PADDING_VERTICAL * 2);
   const larguraProjeto = layoutWidth / ESCALA_MINIMA_CORRENTE;
   const chainLayout = useMemo(() => layoutCorrente(estado?.mesa.length ?? 0, larguraProjeto, LADO_PROJETO_CORRENTE, estado?.mesa.map((placed) => placed.pedra)), [estado?.mesa, larguraProjeto]);
   const chainDimensions = useMemo(() => dimensoesCorrente(chainLayout, LADO_PROJETO_CORRENTE), [chainLayout]);
@@ -372,7 +374,9 @@ export default function DominoLunchScreen() {
         {estado.mesa.length === 0 ? <View style={styles.opening}><AppText variant="tiny" color="#D9F2E5">{openingLabel(estado)}</AppText></View> : null}
         <View style={styles.chainViewport} onLayout={(event) => {
           const { width: measuredWidth, height: measuredHeight } = event.nativeEvent.layout;
-          if (measuredWidth !== chainViewport.width || measuredHeight !== chainViewport.height) setChainViewport({ width: measuredWidth, height: measuredHeight });
+          const innerWidth = Math.max(0, measuredWidth - CORRENTE_PADDING_HORIZONTAL * 2);
+          const innerHeight = Math.max(0, measuredHeight - CORRENTE_PADDING_VERTICAL * 2);
+          if (innerWidth !== chainViewport.width || innerHeight !== chainViewport.height) setChainViewport({ width: innerWidth, height: innerHeight });
         }}>
           {estado.mesa.length ? <Animated.View style={[{ height: chainHeight, width: chainWidth, position: "relative" }, chainAnimatedStyle]}>{estado.mesa.map((placed, index) => {
             const position = chainLayout[index];
@@ -414,7 +418,7 @@ const styles = StyleSheet.create({
   yourSeat: { width: 48, alignItems: "center", padding: 0, borderRadius: 16 }, yourAvatar: { borderWidth: 2, borderColor: "#E7B84B", borderRadius: 19, padding: 1 },
   seatName: { fontWeight: "800", marginTop: 1, fontSize: 11 },
   opening: { alignSelf: "center", marginTop: 58, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10, backgroundColor: "#0D4933AA" },
-  chainViewport: { flex: 1, minHeight: 90, alignItems: "center", justifyContent: "center", overflow: "hidden", marginHorizontal: 0, marginTop: 2, marginBottom: 2 },
+  chainViewport: { flex: 1, minHeight: 90, alignItems: "center", justifyContent: "center", overflow: "hidden", marginHorizontal: 0, marginTop: 2, marginBottom: 2, paddingHorizontal: CORRENTE_PADDING_HORIZONTAL, paddingVertical: CORRENTE_PADDING_VERTICAL },
   stone: { borderRadius: 10, shadowColor: "#1A251F", shadowOpacity: 0.34, shadowRadius: 6, shadowOffset: { width: 2, height: 4 }, elevation: 6 },
   dimmedStone: { opacity: 0.6 }, highlightedStone: { borderWidth: 2, borderColor: "#E7B84B", shadowColor: "#E7B84B", shadowOpacity: 0.85, shadowRadius: 10 },
   stoneFace: { position: "absolute", left: 0, top: 0, flexDirection: "column", alignItems: "center", justifyContent: "space-around", borderRadius: 10, backgroundColor: "#FBF7EC", borderWidth: 1, borderColor: "#D8C9A3", overflow: "hidden" },

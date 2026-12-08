@@ -95,18 +95,18 @@ describe("layoutCorrente", () => {
 describe("escalaCorrente", () => {
   it("respeita o zoom mínimo e máximo", () => {
     expect(escalaCorrente(300, 500, 20, 30)).toBe(3.05);
-    expect(escalaCorrente(300, 500, 1000, 900)).toBe(0.55);
+    expect(escalaCorrente(300, 500, 1000, 900, 1.1)).toBe(1.1);
   });
 
   it("nunca aumenta quando o conteúdo da corrente cresce", () => {
     const escalas = [
-      escalaCorrente(300, 500, 30, 36),
-      escalaCorrente(300, 500, 180, 36),
-      escalaCorrente(300, 500, 360, 72),
-      escalaCorrente(300, 500, 720, 108),
+      escalaCorrente(300, 500, 30, 36, 1.1),
+      escalaCorrente(300, 500, 180, 36, 1.1),
+      escalaCorrente(300, 500, 360, 72, 1.1),
+      escalaCorrente(300, 500, 720, 108, 1.1),
     ];
     expect(escalas).toEqual([...escalas].sort((a, b) => b - a));
-    expect(escalas.every((escala) => escala >= 0.55 && escala <= 3.05)).toBe(true);
+    expect(escalas.every((escala) => escala >= 1.1 && escala <= 3.05)).toBe(true);
   });
 });
 
