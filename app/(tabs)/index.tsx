@@ -5,7 +5,7 @@ import * as Network from 'expo-network';
 import * as Haptics from 'expo-haptics';
 import { fromZonedTime, formatInTimeZone } from 'date-fns-tz';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { ActionButton, AppText, PageHeading, ScreenShell, StatusPill, SurfaceCard, TextField, useAppColors } from '@/components/ui';
+import { ActionButton, AppText, ClockMascot, PageHeading, ScreenShell, StatusPill, SurfaceCard, TextField, useAppColors } from '@/components/ui';
 import { useAppStore } from '@/store/app-store';
 import { loadEntriesByDate, loadEntriesByMonth, insertTimeEntry, syncPendingEntries } from '@/services/time-entry-service';
 import { cancelDayNotifications, prepareLocalNotifications, scheduleDayNotifications } from '@/services/notification-service';
@@ -34,6 +34,7 @@ import { evaluateAchievements, type UnlockedAchievement } from '@/services/achie
 import { invalidateRecentHistory } from '@/services/recent-history-cache';
 import { recordHomeRender } from '@/utils/perf-metrics';
 import { getLunchGameState } from '@/utils/lunch-game';
+import { absenceMessage, daysSinceLastPunch } from '@/utils/return-resume';
 // import { AppDownloadShareCard } from '@/components/AppDownloadShareCard';
 
 const ZONE = 'America/Bahia';
@@ -90,6 +91,7 @@ export default function HomeScreen() {
   const [availableUpdate, setAvailableUpdate] = useState<AppUpdate | null>(null);
   const [latestAchievement, setLatestAchievement] = useState<UnlockedAchievement | null>(null);
   const [newAchievement, setNewAchievement] = useState<UnlockedAchievement | null>(null);
+  const [weekSummaryDismissed, setWeekSummaryDismissed] = useState(false);
   const { width, height } = useWindowDimensions();
   const rotationEnabled = profile?.preferencias_alerta?.rotacao_contador !== false;
   const today = getBahiaDate(now);
@@ -127,6 +129,33 @@ export default function HomeScreen() {
   const shiftComplete = Boolean(!ended && scheduledEnd && now >= scheduledEnd);
   const dateLabel = friendlyDate(now);
   const weekRange = getWeekDateRange(today);
+  const knownEntries = useMemo(() => [...new Map([...storeEntries, ...weekEntries].map((entry) => [entry.id ?? `${entry.data}-${entry.tipo}-${entry.registrado_em}`, entry])).values()], [storeEntries, weekEntries]);
+  const absenceText = todayEntries.length === 0 ? absenceMessage(daysSinceLastPunch(knownEntries, today)) : null;
+  const previousWeekRange = getWeekDateRange(shiftCivilDate(today, -7));
+  const previousWeekEntries = useMemo(() => knownEntries.filter((entry) => Boolean(entry.data && entry.data >= previousWeekRange.startDate && entry.data <= previousWeekRange.endDate)), [knownEntries, previousWeekRange.endDate, previousWeekRange.startDate]);
+  const weekSummary = useMemo(() => {
+    const dates = Array.from({ length: 7 }, (_, index) => shiftCivilDate(previousWeekRange.startDate, index));
+    let workedMinutes = 0;
+    let expectedMinutes = 0;
+    let daysWithoutDelay = 0;
+    let scheduledDays = 0;
+    for (const date of dates) {
+      const schedule = getWorkScheduleForDate(profile?.preferencias_alerta, date, profile?.almoco_minutos ?? 60);
+      const dateWeekday = getCivilWeekday(date);
+      if (!schedule.work_days.includes(dateWeekday)) continue;
+      scheduledDays += 1;
+      expectedMinutes += getExpectedWorkMinutesForDate(schedule, date);
+      const dayEntries = previousWeekEntries.filter((entry) => entry.data === date);
+      if (!dayEntries.length) continue;
+      const lastTime = new Date(Math.max(...dayEntries.map((entry) => Date.parse(entry.registrado_em))));
+      workedMinutes += calculateWorkedMinutes(dayEntries, lastTime);
+      const first = dayEntries.find((entry) => entry.tipo === 'entrada');
+      const startAt = fromZonedTime(`${date}T${schedule.start_time}:00`, profile?.fuso || ZONE).getTime();
+      if (first && Date.parse(first.registrado_em) <= startAt) daysWithoutDelay += 1;
+    }
+    return { workedMinutes, balanceMinutes: workedMinutes - expectedMinutes, daysWithoutDelay, scheduledDays };
+  }, [previousWeekEntries, previousWeekRange.startDate, profile?.almoco_minutos, profile?.fuso, profile?.preferencias_alerta]);
+  const showWeekSummary = weekday >= 1 && weekday <= 3 && !weekSummaryDismissed && previousWeekEntries.length > 0;
   useEffect(() => { if (session?.user.id) void loadDayOccurrence(today).then((result) => setOccurrence(result.data)); else setOccurrence(null); }, [session?.user.id, today]);
   useEffect(() => {
     if (Platform.OS !== 'android' || !session?.user.id) return undefined;
@@ -417,6 +446,25 @@ Enviado pelo Olha o Ponto.` }); }
         </View>
       </SurfaceCard> : null}
 
+      {absenceText ? <SurfaceCard tone="soft" style={styles.returnCard}>
+        <ClockMascot size={58} />
+        <View style={{ flex: 1, gap: 4 }}>
+          <AppText variant="subtitle">Bom ter você de volta</AppText>
+          <AppText variant="small" color={colors.muted}>{absenceText}</AppText>
+        </View>
+      </SurfaceCard> : null}
+      {showWeekSummary ? <SurfaceCard tone="soft" style={{ gap: 10 }}>
+        <View style={styles.sectionHeading}>
+          <View style={{ flex: 1, gap: 3 }}><AppText variant="subtitle">Resumo da semana passada</AppText><AppText variant="tiny" color={colors.muted}>Um retrato rápido do seu ritmo.</AppText></View>
+          <Pressable onPress={() => setWeekSummaryDismissed(true)} accessibilityRole="button" accessibilityLabel="Fechar resumo da semana"><MaterialCommunityIcons name="close" size={21} color={colors.muted} /></Pressable>
+        </View>
+        <View style={styles.summaryMetrics}>
+          <View style={styles.summaryMetric}><AppText variant="tiny" color={colors.muted}>Trabalhadas</AppText><AppText variant="subtitle">{formatMinutesHHMM(weekSummary.workedMinutes)}</AppText></View>
+          <View style={styles.summaryMetric}><AppText variant="tiny" color={colors.muted}>Sem atraso</AppText><AppText variant="subtitle">{weekSummary.daysWithoutDelay}/{weekSummary.scheduledDays} dias</AppText></View>
+          <View style={styles.summaryMetric}><AppText variant="tiny" color={colors.muted}>Banco de horas</AppText><AppText variant="subtitle" color={weekSummary.balanceMinutes >= 0 ? colors.deepTeal : colors.error}>{weekSummary.balanceMinutes >= 0 ? '+' : '-'}{formatMinutesHHMM(Math.abs(weekSummary.balanceMinutes))}</AppText></View>
+        </View>
+      </SurfaceCard> : null}
+
       {offline || pendingCount > 0 || pendingStatusCount > 0 ? <View style={[styles.offlineBanner, { backgroundColor: `${colors.warning}2B`, borderColor: `${colors.warning}70` }]}><MaterialCommunityIcons name="cloud-off-outline" size={20} color={colors.foreground} /><AppText variant="small" style={{ flex: 1 }}>{pendingCount || pendingStatusCount ? `${pendingCount ? `${pendingCount} batida(s)` : ''}${pendingCount && pendingStatusCount ? ' e ' : ''}${pendingStatusCount ? `${pendingStatusCount} situação(ões) do dia` : ''} aguardando sincronização.` : 'Modo offline: mostrando seus dados salvos neste aparelho.'}</AppText><StatusPill tone="yellow">OFFLINE</StatusPill></View> : null}
       {notificationStatus && (!notificationStatus.granted || !notificationStatus.exactAlarms) ? <SurfaceCard tone="soft" style={{ gap: 8 }}><AppText variant="small" color={colors.foreground}>{!notificationStatus.granted ? 'Ative as notificações para receber avisos quando o app estiver fechado.' : 'Notificações estão ativas, mas o Android pode entregar os alarmes com atraso enquanto Alarmes e lembretes não estiver liberado.'}</AppText>{Platform.OS !== 'web' ? <Pressable onPress={() => { void Linking.openSettings().catch(() => undefined); }} accessibilityRole="button"><AppText variant="small" color={colors.deepTeal}>Abrir configurações do aplicativo</AppText></Pressable> : null}</SurfaceCard> : null}
 
@@ -505,6 +553,9 @@ const styles = StyleSheet.create({
   accountMenuCard: { width: '100%', maxWidth: 440, alignSelf: 'center', gap: 12 },
   accountMenuHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14 },
   offlineBanner: { paddingHorizontal: 13, paddingVertical: 11, borderRadius: 17, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  returnCard: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  summaryMetrics: { flexDirection: 'row', gap: 8 },
+  summaryMetric: { flex: 1, gap: 3 },
   timerCard: { padding: 20, gap: 17 },
   timerHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   clock: { fontVariant: ['tabular-nums'], letterSpacing: -1.3, textAlign: 'center', marginVertical: 2 },
