@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   getScheduled: vi.fn().mockResolvedValue([]),
   getPermissions: vi.fn().mockResolvedValue({ status: 'granted' }),
   setChannel: vi.fn().mockResolvedValue(undefined),
+  setCategory: vi.fn().mockResolvedValue(undefined),
+  dismissAll: vi.fn().mockResolvedValue(undefined),
   setHandler: vi.fn(),
 }));
 
@@ -19,6 +21,8 @@ vi.mock('expo-notifications', () => ({
   getAllScheduledNotificationsAsync: mocks.getScheduled,
   getPermissionsAsync: mocks.getPermissions,
   setNotificationChannelAsync: mocks.setChannel,
+  setNotificationCategoryAsync: mocks.setCategory,
+  dismissAllNotificationsAsync: mocks.dismissAll,
   AndroidImportance: { MAX: 5, HIGH: 4 },
   AndroidAudioUsage: { ALARM: 'alarm' },
   AndroidAudioContentType: { SONIFICATION: 'sonification' },
@@ -28,10 +32,10 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('../services/day-occurrence-service', () => ({ isDayOccurrenceActive: vi.fn().mockResolvedValue(false) }));
 vi.mock('../services/streak-service', () => ({ loadStreak: vi.fn().mockResolvedValue(null) }));
 
-import { scheduleAlarmTestNotification, scheduleDayNotifications, scheduleMeetingNotifications } from '../services/notification-service';
+import { cancelAlarmTestNotification, scheduleAlarmTestNotification, scheduleDayNotifications, scheduleMeetingNotifications } from '../services/notification-service';
 import { DEFAULT_WORK_SCHEDULE } from '../utils/work-schedules';
 
-type ScheduledRequest = { content: { data?: { type?: string; [key: string]: unknown }; sound?: string | boolean | null }; trigger?: { date?: Date; channelId?: string; type?: string; seconds?: number; repeats?: boolean } };
+type ScheduledRequest = { content: { data?: { type?: string; [key: string]: unknown }; sound?: string | boolean | null; categoryIdentifier?: string; autoDismiss?: boolean; sticky?: boolean }; trigger?: { date?: Date; channelId?: string; type?: string; seconds?: number; repeats?: boolean } };
 const at = (value: string) => new Date(value).toISOString();
 function entry(tipo: TimeEntry['tipo'], time: string): TimeEntry {
   return {
@@ -56,6 +60,8 @@ beforeEach(() => {
   mocks.getScheduled.mockReset().mockResolvedValue([]);
   mocks.getPermissions.mockReset().mockResolvedValue({ status: 'granted' });
   mocks.setChannel.mockClear();
+  mocks.setCategory.mockClear();
+  mocks.dismissAll.mockClear();
 });
 
 describe('scheduleDayNotifications', () => {
@@ -112,6 +118,9 @@ describe('scheduleDayNotifications', () => {
     });
     const reminder = requests().find((request) => request.content.data?.type === 'lunch-return');
     expect(reminder?.content.sound).toBe('alarme_ponto');
+    expect(reminder?.content.categoryIdentifier).toBe('alarme');
+    expect(reminder?.content.autoDismiss).toBe(true);
+    expect(reminder?.content.sticky).toBe(false);
     expect(reminder?.trigger).toMatchObject({ channelId: 'alarme-jornada-v1' });
     expect(mocks.setChannel).toHaveBeenCalledWith('alarme-jornada-v1', expect.objectContaining({ sound: 'alarme_ponto', bypassDnd: true, importance: 5, audioAttributes: { usage: 'alarm', contentType: 'sonification' } }));
   });
@@ -179,5 +188,12 @@ describe('scheduleDayNotifications', () => {
       content: expect.objectContaining({ data: { type: 'alarm-test' }, sound: 'alarme_ponto' }),
       trigger: expect.objectContaining({ type: 'timeInterval', seconds: 5, repeats: false, channelId: 'alarme-jornada-v1' }),
     }));
+  });
+
+  it('cancela o teste agendado e dispensa as notificações', async () => {
+    mocks.getScheduled.mockResolvedValue([{ identifier: 'alarm-test-id', content: { data: { type: 'alarm-test' } } }]);
+    await cancelAlarmTestNotification();
+    expect(mocks.cancelScheduled).toHaveBeenCalledWith('alarm-test-id');
+    expect(mocks.dismissAll).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,7 +3,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import { AppState, Image, Modal, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Circle } from "react-native-svg";
 import Animated, { SlideInDown, useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { AppText, ScreenShell, useAppColors } from "@/components/ui";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -81,18 +81,13 @@ function openingLabel(estado: EstadoMao): string {
 
 function PipHalf({ value, side }: { value: number; side: number }) {
   const scale = side / 24;
-  const gradientId = `pipGradient-${value}-${Math.round(side)}`;
   return <Svg width={side} height={side} viewBox="0 0 24 24">
-    <Defs><LinearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#3C5B58" /><Stop offset="1" stopColor="#0F2624" /></LinearGradient></Defs>
-    {PIP_POSITIONS[value].map(([cx, cy], index) => <Circle key={`${value}-${index}`} cx={cx} cy={cy} r={Math.max(1.35, 1.8 * scale)} fill={`url(#${gradientId})`} />)}
+    {PIP_POSITIONS[value].map(([cx, cy], index) => <Circle key={`${value}-${index}`} cx={cx} cy={cy} r={Math.max(1.35, 1.8 * scale)} fill="#16312F" />)}
   </Svg>;
 }
 
 function StoneSurface({ side }: { side: number }) {
-  return <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={side} height={side * 2}>
-    <Defs><LinearGradient id={`stoneGradient-${Math.round(side)}`} x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#FFFDF4" /><Stop offset="1" stopColor="#EFE5CC" /></LinearGradient></Defs>
-    <Rect x="0" y="0" width={side} height={side * 2} rx={10} fill={`url(#stoneGradient-${Math.round(side)})`} />
-  </Svg>;
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { width: side, height: side * 2, borderRadius: 10, backgroundColor: "#FBF7EC" }]} />;
 }
 
 const DominoStone = memo(function DominoStone({

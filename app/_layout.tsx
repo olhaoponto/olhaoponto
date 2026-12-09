@@ -22,6 +22,7 @@ import { SchemeColors } from '@/constants/theme';
 import GlobalAlertOverlay from '@/components/GlobalAlertOverlay';
 import { getAuthRouteRedirect, isRouteProtected } from '@/utils/auth-route';
 import { checkSessionControl, recordUserPresence } from '@/services/session-control-service';
+import { ALARM_CATEGORY_ID, ALARM_STOP_ACTION_ID, cancelAlarmTestNotification } from '@/services/notification-service';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -119,6 +120,14 @@ function AppStack() {
       if (handledNotification.current === dedupeKey) return;
       handledNotification.current = dedupeKey;
       const data = request.content.data as { type?: string; level?: string; user_id?: string };
+      const isAlarm = request.content.categoryIdentifier === ALARM_CATEGORY_ID || data.type === 'lunch-return' || data.type === 'shift-complete' || data.type === 'work-alert' || data.type === 'alarm-test';
+      if (isAlarm) {
+        void (response.actionIdentifier === ALARM_STOP_ACTION_ID ? cancelAlarmTestNotification() : Notifications.dismissAllNotificationsAsync()).catch(() => undefined);
+        if (response.actionIdentifier === ALARM_STOP_ACTION_ID || data.type === 'alarm-test') {
+          void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+          return;
+        }
+      }
       if (data.type !== 'work-alert' && data.type !== 'lunch-return' && data.type !== 'lunch-start' && data.type !== 'shift-complete' && data.type !== 'meeting-reminder') return;
       const currentUserId = useAppStore.getState().profile?.id;
       if (currentUserId && data.user_id && currentUserId !== data.user_id) return;

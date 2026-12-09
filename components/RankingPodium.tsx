@@ -31,7 +31,7 @@ function RankingLine({ row, colors }: { row: RankingRow; colors: ReturnType<type
 
 export function RankingPodium() {
   const colors = useAppColors();
-  const [period, setPeriod] = useState<RankingPeriod>('semana');
+  const [period, setPeriod] = useState<RankingPeriod>('geral');
   const [result, setResult] = useState<RankingResult | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -50,7 +50,7 @@ export function RankingPodium() {
   return <SurfaceCard style={styles.card}>
     <View style={styles.heading}><View style={styles.headingIcon}><MaterialCommunityIcons name="trophy-outline" size={21} color={colors.coral} /></View><View style={styles.headingCopy}><AppText variant="subtitle">Ranking de pontos</AppText><AppText variant="tiny" color={colors.muted}>Quem está pontuando junto com você</AppText></View></View>
     <View style={[styles.tabs, { borderColor: colors.border }]}>
-      {(['semana', 'geral'] as const).map((value) => <Pressable key={value} onPress={() => setPeriod(value)} accessibilityRole="tab" accessibilityState={{ selected: period === value }} style={[styles.tab, { backgroundColor: period === value ? `${colors.teal}20` : 'transparent' }]}><AppText variant="small" color={period === value ? colors.deepTeal : colors.muted}>{value === 'semana' ? 'Semana' : 'Geral'}</AppText></Pressable>)}
+      {(['geral', 'semana'] as const).map((value) => <Pressable key={value} onPress={() => setPeriod(value)} accessibilityRole="tab" accessibilityState={{ selected: period === value }} style={[styles.tab, { backgroundColor: period === value ? `${colors.teal}20` : 'transparent' }]}><AppText variant="small" color={period === value ? colors.deepTeal : colors.muted}>{value === 'semana' ? 'Semana' : 'Geral'}</AppText></Pressable>)}
     </View>
     {loading ? <View style={styles.state}><AppText variant="small" color={colors.muted}>Carregando ranking…</AppText></View> : !rows.length ? <View style={styles.state}><AppText variant="small" color={colors.muted}>Seja o primeiro a pontuar hoje!</AppText>{result?.error ? <AppText variant="tiny" color={colors.muted}>{result.error}</AppText> : null}</View> : <>
       {result?.offline ? <AppText variant="tiny" color={colors.coral}>Sem conexão: mostrando o último ranking salvo.</AppText> : null}

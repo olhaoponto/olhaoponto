@@ -24,6 +24,8 @@ if (Platform.OS !== 'web') {
 
 export type AlertRouteLevel = '8h' | '9h' | '9h30' | '9h45' | '9h50' | '10h';
 export const ALARM_CHANNEL_ID = 'alarme-jornada-v1';
+export const ALARM_CATEGORY_ID = 'alarme';
+export const ALARM_STOP_ACTION_ID = 'parar-alarme';
 const ALARM_SOUND = 'alarme_ponto';
 
 function levelForMinute(minute: number, limitMinutes: number): AlertRouteLevel {
@@ -37,6 +39,11 @@ function levelForMinute(minute: number, limitMinutes: number): AlertRouteLevel {
 
 async function ensureAlarmChannel(vibrationEnabled = true): Promise<void> {
   if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationCategoryAsync(ALARM_CATEGORY_ID, [{
+    identifier: ALARM_STOP_ACTION_ID,
+    buttonTitle: 'Parar',
+    options: { opensAppToForeground: false },
+  }]);
   await Notifications.setNotificationChannelAsync(ALARM_CHANNEL_ID, {
     name: 'Alarme de jornada',
     description: 'Alarmes da volta do almoço, fim da jornada e limites de trabalho.',
@@ -105,6 +112,7 @@ export async function scheduleAlarmTestNotification(): Promise<void> {
       title: 'Teste do alarme',
       body: 'O alarme de jornada está funcionando.',
       sound: ALARM_SOUND,
+      ...(Platform.OS === 'android' ? { categoryIdentifier: ALARM_CATEGORY_ID, autoDismiss: true, sticky: false } : {}),
       data: { type: 'alarm-test' },
     },
     trigger: {
@@ -114,6 +122,15 @@ export async function scheduleAlarmTestNotification(): Promise<void> {
       ...(Platform.OS === 'android' ? { channelId: ALARM_CHANNEL_ID } : {}),
     },
   });
+}
+
+export async function cancelAlarmTestNotification(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(scheduled
+    .filter((notification) => notification.content.data?.type === 'alarm-test')
+    .map((notification) => Notifications.cancelScheduledNotificationAsync(notification.identifier)));
+  await Notifications.dismissAllNotificationsAsync();
 }
 
 export async function cancelDayNotifications(): Promise<void> {
@@ -231,11 +248,12 @@ export async function scheduleDayNotifications(
     if (scheduledEnd) {
       const fireAt = scheduledEnd > now ? scheduledEnd : new Date(now.getTime() + 1000);
       await Notifications.scheduleNotificationAsync({
-        content: {
-          title: 'Jornada programada completa',
-          body: `Sua jornada está prevista para terminar às ${workSchedule.end_time}. Registre a saída no horário da empresa e no app.`,
-          sound: alarmSound,
-          data: { type: 'shift-complete', level: '8h' satisfies AlertRouteLevel, user_id: userId, minutes: 0 },
+          content: {
+            title: 'Jornada programada completa',
+            body: `Sua jornada está prevista para terminar às ${workSchedule.end_time}. Registre a saída no horário da empresa e no app.`,
+            sound: alarmSound,
+            ...(Platform.OS === 'android' && soundEnabled ? { categoryIdentifier: ALARM_CATEGORY_ID, autoDismiss: true, sticky: false } : {}),
+            data: { type: 'shift-complete', level: '8h' satisfies AlertRouteLevel, user_id: userId, minutes: 0 },
         },
         trigger: makeTrigger(fireAt, alarmChannelId),
       });
@@ -265,8 +283,9 @@ export async function scheduleDayNotifications(
         title: reminderAt.getTime() < returnAt ? 'O almoço está quase no fim' : 'Hora de voltar do almoço',
         body: reminderAt.getTime() < returnAt
           ? `Seu intervalo termina às ${new Intl.DateTimeFormat('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date(returnAt))}. Prepare-se para registrar a volta.`
-          : 'Seu intervalo previsto terminou. Registre a volta para retomar o contador.',
+        : 'Seu intervalo previsto terminou. Registre a volta para retomar o contador.',
         sound: alarmSound,
+        ...(Platform.OS === 'android' && soundEnabled ? { categoryIdentifier: ALARM_CATEGORY_ID, autoDismiss: true, sticky: false } : {}),
         data: { type: 'lunch-return', level: '8h' satisfies AlertRouteLevel, user_id: userId },
       },
       trigger: makeTrigger(reminderAt, alarmChannelId),
@@ -294,7 +313,7 @@ export async function scheduleDayNotifications(
       ? { title: 'LIMITE ATINGIDO — bata a saída agora', body: `Você chegou a ${formatMinutesHHMM(limitMinutes)} horas trabalhadas. Pare e registre a saída imediatamente.` }
       : { title: minute >= 585 ? 'Olha o Ponto — hora de ir!' : minute >= 540 ? 'Atenção à sua jornada' : 'Jornada normal completa', body: `${formatMinutesHHMM(minute)} trabalhadas. ${left ? `Faltam ${formatMinutesHHMM(left)} para o limite.` : 'Registre sua saída agora.'}` };
     await Notifications.scheduleNotificationAsync({
-      content: { ...content, sound: alarmSound, data: { type: 'work-alert', level, minutes: minute, user_id: userId } },
+      content: { ...content, sound: alarmSound, ...(Platform.OS === 'android' && soundEnabled ? { categoryIdentifier: ALARM_CATEGORY_ID, autoDismiss: true, sticky: false } : {}), data: { type: 'work-alert', level, minutes: minute, user_id: userId } },
       trigger: makeTrigger(fireAt, alarmChannelId),
     });
   }

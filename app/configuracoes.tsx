@@ -17,7 +17,7 @@ import { getLunchReturnWarningMinutes, parseLunchReturnWarningMinutes } from '@/
 import { getLunchReminderMinutes, MAX_LUNCH_REMINDER_MINUTES, MIN_LUNCH_REMINDER_MINUTES } from '@/utils/alerts';
 import { updateRankingVisibility } from '@/services/ranking-service';
 import { checkForAppUpdate, getInstalledVersion, type AppUpdate } from '@/services/update-service';
-import { canScheduleExactAlarms, scheduleAlarmTestNotification } from '@/services/notification-service';
+import { canScheduleExactAlarms, cancelAlarmTestNotification, scheduleAlarmTestNotification } from '@/services/notification-service';
 
 const WORK_ALERT_OPTIONS = [
   { key: 'alerta_8h', label: 'Jornada completa (8h)' },
@@ -49,6 +49,7 @@ export default function ConfiguracoesScreen() {
   const [updateMessage, setUpdateMessage] = useState('');
   const [exactAlarmsAllowed, setExactAlarmsAllowed] = useState<boolean | null>(null);
   const [alarmTestMessage, setAlarmTestMessage] = useState('');
+  const [alarmTestActive, setAlarmTestActive] = useState(false);
   const prefs: AlertPreferences = profile?.preferencias_alerta || {};
   const schedules = getWorkSchedules(prefs, profile?.almoco_minutos ?? 60);
   const activeSchedule = getActiveWorkSchedule(prefs, profile?.almoco_minutos ?? 60);
@@ -81,9 +82,20 @@ export default function ConfiguracoesScreen() {
     setAlarmTestMessage('');
     try {
       await scheduleAlarmTestNotification();
+      setAlarmTestActive(true);
       setAlarmTestMessage('Teste agendado para daqui a 5 segundos.');
     } catch {
       setAlarmTestMessage('Não foi possível agendar o teste agora.');
+    }
+  };
+
+  const stopAlarmTest = async () => {
+    try {
+      await cancelAlarmTestNotification();
+      setAlarmTestActive(false);
+      setAlarmTestMessage('Alarme parado.');
+    } catch {
+      setAlarmTestMessage('Não foi possível parar o alarme agora.');
     }
   };
 
@@ -262,6 +274,7 @@ export default function ConfiguracoesScreen() {
           <ActionButton title="Abrir configuração de alarmes" variant="outline" onPress={() => { void Linking.openSettings().catch(() => undefined); }} />
         </> : null}
         <ActionButton title="Testar alarme" variant="outline" onPress={() => void testAlarm()} />
+        {alarmTestActive ? <ActionButton title="Parar alarme" variant="outline" onPress={() => void stopAlarmTest()} /> : null}
         {alarmTestMessage ? <AppText variant="small" color={colors.muted}>{alarmTestMessage}</AppText> : null}
         <PreferenceSwitch label="Vibração" value={prefs.vibracao !== false} onChange={(value) => savePreferences({ vibracao: value })} />
         <PreferenceSwitch label="Rotação do contador Hoje" value={prefs.rotacao_contador !== false} onChange={(value) => savePreferences({ rotacao_contador: value })} />
