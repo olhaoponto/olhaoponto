@@ -103,6 +103,12 @@ describe('work-time', () => {
     expect(calculateDailyTotals(entries)[0].overtimeMinutes).toBe(-34);
   });
 
+  it('não gera débito parcial para o dia atual ainda em andamento', () => {
+    const today = getBahiaDate(new Date());
+    const entries = [entry('entrada', at(8, 0, today))];
+    expect(calculateDailyTotals(entries, at(10, 0, today))[0]).toMatchObject({ workedMinutes: 120, overtimeMinutes: 0, overtimeHHMM: '00:00' });
+  });
+
   it('calcula compensação e limite a partir da entrada real', () => {
     expect(projectEndTime([entry('entrada', at(8))], 504, 60)).toBe(new Date(at(17, 24)).toISOString());
     expect(projectEndTime([entry('entrada', at(8))], 580, 60)).toBe(new Date(at(18, 40)).toISOString());

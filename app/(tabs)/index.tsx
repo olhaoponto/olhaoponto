@@ -371,7 +371,9 @@ Enviado pelo Olha o Ponto.` }); }
   const projectedLabel = compensationEta ? formatInTimeZone(new Date(compensationEta), profile?.fuso || ZONE, 'HH:mm') : '—';
   const limitLabel = eta ? formatInTimeZone(new Date(eta), profile?.fuso || ZONE, 'HH:mm') : '—';
   const actualStartMinutes = startEntry ? Number(formatInTimeZone(new Date(startEntry.registrado_em), profile?.fuso || ZONE, 'HH')) * 60 + Number(formatInTimeZone(new Date(startEntry.registrado_em), profile?.fuso || ZONE, 'mm')) : null;
-  const lateMinutes = actualStartMinutes === null ? 0 : Math.max(0, actualStartMinutes - 8 * 60);
+  const [scheduleStartHour, scheduleStartMinute] = activeSchedule.start_time.split(':').map(Number);
+  const scheduleStartMinutes = scheduleStartHour * 60 + scheduleStartMinute;
+  const lateMinutes = actualStartMinutes === null ? 0 : Math.max(0, actualStartMinutes - scheduleStartMinutes);
   const lunchReturnLabel = lunchReturnTiming ? formatInTimeZone(lunchReturnTiming.returnAt, profile?.fuso || ZONE, 'HH:mm') : null;
   const pendingCount = todayEntries.filter((entry) => Boolean((entry as TimeEntry & { _pending?: boolean })._pending)).length;
   const pendingStatusCount = dayStatuses.filter((item) => Boolean(item._pending)).length;

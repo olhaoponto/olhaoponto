@@ -239,7 +239,9 @@ export function calculateDailyTotals(
   return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, dayEntries]) => {
     const minutes = calculateWorkedMinutes(dayEntries, getBahiaDate(now) === date ? now : new Date(Math.max(...dayEntries.map((item) => timestamp(item.registrado_em)))));
     const expectedMinutes = getExpectedWorkMinutesForDate(workSchedule, date);
-    const overtime = minutes - expectedMinutes;
+    const currentDate = getBahiaDate(now);
+    const closed = dayEntries.some((entry) => entry.tipo === 'saida') || date < currentDate;
+    const overtime = closed ? minutes - expectedMinutes : Math.max(0, minutes - expectedMinutes);
     return { date, workedMinutes: minutes, overtimeMinutes: overtime, workedHHMM: formatMinutesHHMM(minutes), overtimeHHMM: formatSignedMinutesHHMM(overtime) };
   });
 }
