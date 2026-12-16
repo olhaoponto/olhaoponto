@@ -133,7 +133,7 @@ describe('scheduleDayNotifications', () => {
     });
 
     const reminder = requests().find((request) => request.content.data?.type === 'shift-complete');
-    expect(reminder?.trigger?.date).toEqual(new Date('2026-11-05T18:00:00-03:00'));
+    expect(reminder?.trigger?.date).toEqual(new Date('2026-11-05T17:24:00-03:00'));
   });
 
   it('respeita o toggle de 9h, mas conserva a notificação do limite crítico', async () => {
@@ -143,12 +143,12 @@ describe('scheduleDayNotifications', () => {
       entry('volta_almoco', '13:00'),
     ], {
       userId: 'user-1',
-      alertPreferences: { alerta_9h: false },
+      alertPreferences: { alerta_30min_antes: false },
       now: new Date('2026-11-05T13:00:00-03:00'),
     });
     const alerts = requests().filter((request) => request.content.data?.type === 'work-alert');
-    expect(alerts.some((request) => (request.content.data as { minutes?: number }).minutes === 540)).toBe(false);
-    expect(alerts.some((request) => (request.content.data as { minutes?: number }).minutes === 600)).toBe(true);
+    expect(alerts.some((request) => (request.content.data as { minutes?: number }).minutes === 550)).toBe(false);
+    expect(alerts.some((request) => (request.content.data as { minutes?: number }).minutes === 580)).toBe(true);
   });
 
   it('não cancela lembretes da Agenda ao recalcular alertas de jornada', async () => {

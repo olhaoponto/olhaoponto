@@ -11,7 +11,7 @@ import { useAppStore } from '@/store/app-store';
 import { deleteTimeEntry, insertTimeEntry, loadEntriesByDateRange, loadEntriesByMonth, updateTimeEntry } from '@/services/time-entry-service';
 import { isValidCivilDate, loadDayStatuses, saveDayStatus } from '@/services/day-status-service';
 import { exportCsv, exportPdf } from '@/services/export-service';
-import { calculateDailyTotals, calculatePeriodTotals, formatMinutesHHMM, getBahiaDate, getNextPunch, validateEntries, validatePunch } from '@/utils/work-time';
+import { calculateDailyTotals, calculatePeriodTotals, DEFAULT_SAFE_LIMIT_MINUTES, formatMinutesHHMM, formatSignedMinutesHHMM, getBahiaDate, getNextPunch, validateEntries, validatePunch } from '@/utils/work-time';
 import { addCivilDays, getWeekDateRange } from '@/utils/day-status';
 import { getActiveWorkSchedule } from '@/utils/work-schedules';
 import type { DayStatus, DayStatusRecord, TimeEntry } from '@/types/app';
@@ -176,7 +176,7 @@ export default function EspelhoScreen() {
     if (reason.trim().length < 3) { setNotice('Inclua uma justificativa curta para registrar a edição.'); return; }
     const timestamp = fromZonedTime(`${selected.data}T${editTime}:00`, profile?.fuso || ZONE).toISOString();
     const candidateRows = periodEntries.map((entry) => entry.id === selected.id ? { ...entry, registrado_em: timestamp, data: selected.data, horario_informado_manual: true, editado: true, justificativa: reason.trim() } : entry).filter((entry) => entry.data === selected.data);
-    const validation = validateEntries(candidateRows, new Date(), profile?.limite_minutos ?? 600);
+    const validation = validateEntries(candidateRows, new Date(), profile?.limite_minutos ?? DEFAULT_SAFE_LIMIT_MINUTES);
     if (!validation.valid) { setNotice(validation.message || 'A edição não é válida para a sequência do dia.'); return; }
     setSaving(true); setNotice(''); setError('');
     const result = await updateTimeEntry(selected.id, { registrado_em: timestamp, horario_informado_manual: true, editado: true, justificativa: reason.trim() });
@@ -278,7 +278,7 @@ export default function EspelhoScreen() {
         </View>
         <View style={styles.compactList}>{TYPES.map((type) => { const entry = find(type); return <View key={type} style={styles.compactCell}><AppText variant="tiny" color={colors.muted}>{LABELS[type]}</AppText><AppText variant="small">{entry ? timeLabel(entry.registrado_em) : '—'}</AppText></View>; })}</View>
         {rows.filter((entry) => entry.justificativa).map((entry) => <AppText key={`note-${entry.id}`} variant="tiny" color={colors.muted}>{LABELS[entry.tipo]} · {entry.justificativa}</AppText>)}
-        <View style={styles.dayFooter}><View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>{daily ? <AppText variant="tiny" color={colors.muted}>Extras: {daily.overtimeHHMM}</AppText> : personalStatus ? <AppText variant="tiny" color={colors.muted}>{STATUS_LABELS[personalStatus]}</AppText> : <AppText variant="tiny" color={colors.muted}>—</AppText>}{rows.some((entry) => entry.horario_informado_manual) ? <StatusPill tone="yellow">MANUAL</StatusPill> : null}</View>{mode === 'month' ? <View style={{ flexDirection: 'row', gap: 6 }}>{rows.map((entry) => <Pressable key={entry.id} onPress={() => startEdit(entry)} accessibilityRole="button" accessibilityLabel={`Editar ${LABELS[entry.tipo]} ${timeLabel(entry.registrado_em)}`} style={styles.iconButton}><MaterialCommunityIcons name="pencil-outline" size={16} color={colors.deepTeal} /></Pressable>)}</View> : null}</View>
+        <View style={styles.dayFooter}><View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>{daily ? <AppText variant="tiny" color={colors.muted}>Saldo: {daily.overtimeHHMM}</AppText> : personalStatus ? <AppText variant="tiny" color={colors.muted}>{STATUS_LABELS[personalStatus]}</AppText> : <AppText variant="tiny" color={colors.muted}>—</AppText>}{rows.some((entry) => entry.horario_informado_manual) ? <StatusPill tone="yellow">MANUAL</StatusPill> : null}</View>{mode === 'month' ? <View style={{ flexDirection: 'row', gap: 6 }}>{rows.map((entry) => <Pressable key={entry.id} onPress={() => startEdit(entry)} accessibilityRole="button" accessibilityLabel={`Editar ${LABELS[entry.tipo]} ${timeLabel(entry.registrado_em)}`} style={styles.iconButton}><MaterialCommunityIcons name="pencil-outline" size={16} color={colors.deepTeal} /></Pressable>)}</View> : null}</View>
         {mode === 'month' ? <View style={styles.statusActions}><ActionButton title="Folga" variant="outline" onPress={() => void saveStatusForDay(date, 'rest')} disabled={saving || rows.length > 0} style={styles.statusButton} /><ActionButton title="Falta" variant="outline" onPress={() => void saveStatusForDay(date, 'absence')} disabled={saving || rows.length > 0} style={styles.statusButton} /><ActionButton title="Atestado" variant="outline" onPress={() => void saveStatusForDay(date, 'medical_leave')} disabled={saving || rows.length > 0} style={styles.statusButton} /><ActionButton title="Remover marcação" variant="outline" onPress={() => void saveStatusForDay(date, 'working')} disabled={saving || !personalStatus} style={styles.statusButton} /></View> : null}
       </SurfaceCard>
     );
@@ -296,7 +296,7 @@ export default function EspelhoScreen() {
         </View>
         <View style={styles.metricsRow}>
           <View style={styles.metric}><AppText variant="tiny" color={colors.muted}>Trabalhadas</AppText><AppText variant="subtitle">{reportLoading || visibleLoadError ? '—' : formatMinutesHHMM(totals.workedMinutes)}</AppText></View>
-          <View style={styles.metric}><AppText variant="tiny" color={colors.muted}>Extras acima da jornada</AppText><AppText variant="subtitle" color={colors.coral}>{reportLoading || visibleLoadError ? '—' : formatMinutesHHMM(totals.overtimeMinutes)}</AppText></View>
+          <View style={styles.metric}><AppText variant="tiny" color={colors.muted}>Saldo da jornada</AppText><AppText variant="subtitle" color={colors.coral}>{reportLoading || visibleLoadError ? '—' : formatSignedMinutesHHMM(totals.overtimeMinutes)}</AppText></View>
         </View>
       </SurfaceCard>
 

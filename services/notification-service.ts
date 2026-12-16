@@ -1,8 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { fromZonedTime } from 'date-fns-tz';
-import { ALERT_THRESHOLDS, getLunchReminderMinutes, isWorkAlertEnabled } from '../utils/alerts';
-import { calculateWorkedSeconds, formatMinutesHHMM, type TimeEntry } from '../utils/work-time';
+import { getAlertThresholds, getLunchReminderMinutes, isWorkAlertEnabled } from '../utils/alerts';
+import { calculateWorkedSeconds, DEFAULT_SAFE_LIMIT_MINUTES, formatMinutesHHMM, type TimeEntry } from '../utils/work-time';
 import { getScheduleEndAt } from '../utils/work-schedules';
 import type { AlertPreferences, AgendaMeeting, WorkSchedule } from '../types/app';
 import { parseAgendaReminderMinutes } from '../utils/agenda';
@@ -29,11 +29,12 @@ export const ALARM_STOP_ACTION_ID = 'parar-alarme';
 const ALARM_SOUND = 'alarme_ponto';
 
 function levelForMinute(minute: number, limitMinutes: number): AlertRouteLevel {
-  if (minute >= limitMinutes || minute >= 600) return '10h';
-  if (minute >= 590) return '9h50';
-  if (minute >= 585) return '9h45';
-  if (minute >= 570) return '9h30';
-  if (minute >= 540) return '9h';
+  const remaining = limitMinutes - minute;
+  if (remaining <= 0) return '10h';
+  if (remaining <= 10) return '9h50';
+  if (remaining <= 15) return '9h45';
+  if (remaining <= 30) return '9h30';
+  if (remaining <= 60) return '9h';
   return '8h';
 }
 
@@ -198,7 +199,7 @@ export async function scheduleDayNotifications(
   options: { userId?: string; limitMinutes?: number; lunchMinutes?: number; lunchReturnWarningMinutes?: number; lunchReturnEnabled?: boolean; lunchReminderMinutes?: number; alertPreferences?: AlertPreferences | null; workSchedule?: WorkSchedule; normalWorkMinutes?: number; timeZone?: string; enabled?: boolean; soundEnabled?: boolean; vibrationEnabled?: boolean; now?: Date; dayClosed?: boolean },
 ): Promise<void> {
   if (Platform.OS === 'web') return;
-  const { userId, limitMinutes = 600, lunchMinutes = 60, lunchReturnWarningMinutes = 5, lunchReturnEnabled = true, lunchReminderMinutes, alertPreferences, workSchedule, normalWorkMinutes = 480, timeZone = 'America/Bahia', enabled = true, soundEnabled = true, vibrationEnabled = true, now = new Date(), dayClosed = false } = options;
+  const { userId, limitMinutes = DEFAULT_SAFE_LIMIT_MINUTES, lunchMinutes = 60, lunchReturnWarningMinutes = 5, lunchReturnEnabled = true, lunchReminderMinutes, alertPreferences, workSchedule, normalWorkMinutes = 504, timeZone = 'America/Bahia', enabled = true, soundEnabled = true, vibrationEnabled = true, now = new Date(), dayClosed = false } = options;
   const pauseReminderMinutes = getLunchReminderMinutes(lunchReminderMinutes ?? alertPreferences?.lunch_reminder_minutes);
   await cancelDayNotifications();
   if (userId && await isDayOccurrenceActive(userId, getBahiaDate(now))) return;
@@ -296,11 +297,9 @@ export async function scheduleDayNotifications(
   if (finalOut || !lunchIn && lunchOut) return;
 
   const thresholds = new Set<number>();
-  for (const item of ALERT_THRESHOLDS) if (item.minutes <= limitMinutes && (item.minutes !== 480 || normalWorkMinutes <= 480)) thresholds.add(item.minutes);
-  if (normalWorkMinutes > 480 && normalWorkMinutes <= limitMinutes) thresholds.add(normalWorkMinutes);
+  for (const item of getAlertThresholds(limitMinutes)) if (item.minutes <= limitMinutes && (item.minutes !== 504 || normalWorkMinutes <= 504)) thresholds.add(item.minutes);
+  if (normalWorkMinutes > 504 && normalWorkMinutes <= limitMinutes) thresholds.add(normalWorkMinutes);
   thresholds.add(Math.max(1, limitMinutes));
-  // From 9h50 onward, repeat every minute through the hard limit.
-  for (let minute = 590; minute <= Math.min(600, limitMinutes); minute++) thresholds.add(minute);
 
   const activeThresholds = [...thresholds].filter((minute) => isWorkAlertEnabled(minute, limitMinutes, alertPreferences) && minute * 60 > workedSeconds).sort((a, b) => a - b);
   for (const minute of activeThresholds) {
@@ -311,7 +310,7 @@ export async function scheduleDayNotifications(
     const level = levelForMinute(minute, limitMinutes);
     const content = minute >= limitMinutes
       ? { title: 'LIMITE ATINGIDO — bata a saída agora', body: `Você chegou a ${formatMinutesHHMM(limitMinutes)} horas trabalhadas. Pare e registre a saída imediatamente.` }
-      : { title: minute >= 585 ? 'Olha o Ponto — hora de ir!' : minute >= 540 ? 'Atenção à sua jornada' : 'Jornada normal completa', body: `${formatMinutesHHMM(minute)} trabalhadas. ${left ? `Faltam ${formatMinutesHHMM(left)} para o limite.` : 'Registre sua saída agora.'}` };
+      : { title: minute === normalWorkMinutes ? 'Jornada normal completa' : left <= 15 ? 'Olha o Ponto — hora de ir!' : 'Atenção à sua jornada', body: `${formatMinutesHHMM(minute)} trabalhadas. ${left ? `Faltam ${formatMinutesHHMM(left)} para o limite.` : 'Registre sua saída agora.'}` };
     await Notifications.scheduleNotificationAsync({
       content: { ...content, sound: alarmSound, ...(Platform.OS === 'android' && soundEnabled ? { categoryIdentifier: ALARM_CATEGORY_ID, autoDismiss: true, sticky: false } : {}), data: { type: 'work-alert', level, minutes: minute, user_id: userId } },
       trigger: makeTrigger(fireAt, alarmChannelId),

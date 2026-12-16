@@ -4,7 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ActionButton, AppText, ClockMascot, ScreenShell, SurfaceCard, useAppColors } from '@/components/ui';
 import { chooseCharge, ChargeIllustration, type AlertLevel } from '@/components/charges';
 import { useAppStore } from '@/store/app-store';
-import { calculateWorkedMinutes, formatMinutesHHMM, getBahiaDate } from '@/utils/work-time';
+import { calculateWorkedMinutes, DEFAULT_SAFE_LIMIT_MINUTES, formatMinutesHHMM, getBahiaDate } from '@/utils/work-time';
 import { getWorkScheduleForDate } from '@/utils/work-schedules';
 
 function normalize(value: string | string[] | undefined): AlertLevel {
@@ -26,7 +26,7 @@ export default function AlertScreen() {
   const today = getBahiaDate(new Date());
   const activeSchedule = getWorkScheduleForDate(profile?.preferencias_alerta, today, profile?.almoco_minutos ?? 60);
   const worked = calculateWorkedMinutes(entries.filter((entry) => entry.data === today));
-  const limit = profile?.limite_minutos ?? 600;
+  const limit = profile?.limite_minutos ?? DEFAULT_SAFE_LIMIT_MINUTES;
   const isCritical = level === '10h';
   const lunchReminder = lunchStart || lunchReturn;
   const headline = shiftComplete ? 'Sua jornada programada terminou' : lunchReturn ? 'Hora de voltar do almoço' : lunchStart ? 'Pausa para o almoço' : ({ '8h': 'Jornada regular concluída', '9h': 'Atenção: hora extra', '9h30': 'Faltam 30 minutos', '9h45': 'Faltam 15 minutos', '9h50': 'Faltam 10 minutos', '10h': 'Limite atingido' } satisfies Record<AlertLevel, string>)[level];

@@ -5,7 +5,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';
 import { useAppStore } from '@/store/app-store';
-import { calculateWorkedSeconds, formatMinutesHHMM, getBahiaDate, getNextPunch, projectEndTime, safeClockOutTimestamp, validatePunch } from '@/utils/work-time';
+import { calculateWorkedSeconds, DEFAULT_SAFE_LIMIT_MINUTES, formatMinutesHHMM, getBahiaDate, getNextPunch, projectEndTime, safeClockOutTimestamp, validatePunch } from '@/utils/work-time';
 import { getCurrentAlert, getLunchReminderMinutes, isWorkAlertEnabled } from '@/utils/alerts';
 import { getExpectedWorkMinutesForDate, getWorkScheduleForDate } from '@/utils/work-schedules';
 import { getCivilWeekday } from '@/utils/day-status';
@@ -32,18 +32,18 @@ function formatClockTime(value: string | Date, timeZone = zone) {
   return new Intl.DateTimeFormat('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 }
 function alertLevel(minutes: number, limit: number): AlertLevel {
+  const remaining = limit - minutes;
   if (minutes >= limit) return '10h';
-  if (minutes >= 590) return '9h50';
-  if (minutes >= 585) return '9h45';
-  if (minutes >= 570) return '9h30';
-  if (minutes >= 540) return '9h';
+  if (remaining <= 10) return '9h50';
+  if (remaining <= 15) return '9h45';
+  if (remaining <= 30) return '9h30';
+  if (remaining <= 60) return '9h';
   return '8h';
 }
 function displayKey(minutes: number, limit: number): string {
   if (minutes >= limit) return `limit-${limit}`;
-  if (minutes >= 590) return `urgent-${minutes}`;
-  if (minutes >= 585) return `urgent-${Math.floor(minutes / 5) * 5}`;
-  if (minutes >= 570) return 'modal-570';
+  if (limit - minutes <= 15) return `urgent-${minutes}`;
+  if (limit - minutes <= 30) return 'modal-30';
   return '';
 }
 
@@ -70,7 +70,7 @@ export default function GlobalAlertOverlay() {
   const todayEntries = useMemo(() => entries.filter((entry) => entry.data === today), [entries, today]);
   const completed = todayEntries.some((entry) => entry.tipo === 'saida');
   const occurrenceClosed = Boolean(occurrence);
-  const limit = profile?.limite_minutos ?? 600;
+  const limit = profile?.limite_minutos ?? DEFAULT_SAFE_LIMIT_MINUTES;
   const activeSchedule = useMemo(() => {
     const schedule = getWorkScheduleForDate(profile?.preferencias_alerta, today, profile?.almoco_minutos ?? 60);
     const weekday = getCivilWeekday(today);
@@ -89,8 +89,8 @@ export default function GlobalAlertOverlay() {
   const key = session?.user.id && !completed && !occurrenceClosed && activeAlertEnabled ? `${session.user.id}:${displayKey(workedMinutes, limit)}` : '';
   const level = alertLevel(workedMinutes, limit);
   const remainingSeconds = Math.max(0, limit * 60 - workedSeconds);
-  const critical = !occurrenceClosed && activeAlertEnabled && (workedMinutes >= 590 || Boolean(activeAlert?.level === 'blocking'));
-  const urgent = !occurrenceClosed && activeAlertEnabled && workedMinutes >= 585;
+  const critical = !occurrenceClosed && activeAlertEnabled && (limit - workedMinutes <= 10 || Boolean(activeAlert?.level === 'blocking'));
+  const urgent = !occurrenceClosed && activeAlertEnabled && limit - workedMinutes <= 15;
   const pulseStyle = useAnimatedStyle(() => ({ opacity: urgent ? 0.04 + pulse.value * 0.05 : 0.05, transform: [{ scale: urgent ? 0.99 + pulse.value * 0.02 : 1 }] }));
 
   useEffect(() => {
@@ -269,12 +269,12 @@ export default function GlobalAlertOverlay() {
 
   const dismissWithoutExit = () => { setVisible(false); setConfirmCappedExit(false); setMessage(''); };
 
-  if (!session || !profile || !charge || !activeAlert || !activeAlertEnabled || occurrenceClosed || completed || workedMinutes < Math.min(570, limit)) return null;
+  if (!session || !profile || !charge || !activeAlert || !activeAlertEnabled || occurrenceClosed || completed || workedMinutes < Math.max(0, limit - 60)) return null;
   const title = activeAlert.level === 'blocking'
     ? 'LIMITE ATINGIDO! Pare de trabalhar e bata o ponto de saída AGORA!'
-    : workedMinutes >= 590
+    : limit - workedMinutes <= 10
       ? 'Alerta máximo: encerre sua jornada agora.'
-      : workedMinutes >= 585
+      : limit - workedMinutes <= 15
         ? 'Faltam poucos minutos. Hora de fechar tudo.'
         : 'Jornada avançada. Vamos planejar a saída?';
   const detail = activeAlert.level === 'blocking'

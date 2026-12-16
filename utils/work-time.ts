@@ -1,7 +1,9 @@
 import { DEFAULT_WORK_SCHEDULE, getExpectedWorkMinutesForDate } from './work-schedules';
 import type { WorkSchedule } from '../types/app';
 
-export const DEFAULT_DAILY_LIMIT_MINUTES = 600;
+export const DEFAULT_SAFE_LIMIT_MINUTES = 580;
+/** Compatibilidade para chamadas antigas: o limite padrão agora é 9h40. */
+export const DEFAULT_DAILY_LIMIT_MINUTES = DEFAULT_SAFE_LIMIT_MINUTES;
 
 export type PunchType = 'entrada' | 'saida_almoco' | 'volta_almoco' | 'saida';
 
@@ -65,6 +67,11 @@ export function getBahiaDate(value: string | Date): string {
 export function formatMinutesHHMM(minutes: number): string {
   const safe = Math.max(0, Math.floor(minutes));
   return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
+}
+
+export function formatSignedMinutesHHMM(minutes: number): string {
+  const sign = minutes < 0 ? '-' : '';
+  return `${sign}${formatMinutesHHMM(Math.abs(minutes))}`;
 }
 
 /** Minutos acumulados sem arredondamento parcial; só o resultado é arredondado para minuto. */
@@ -232,8 +239,8 @@ export function calculateDailyTotals(
   return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, dayEntries]) => {
     const minutes = calculateWorkedMinutes(dayEntries, getBahiaDate(now) === date ? now : new Date(Math.max(...dayEntries.map((item) => timestamp(item.registrado_em)))));
     const expectedMinutes = getExpectedWorkMinutesForDate(workSchedule, date);
-    const overtime = Math.max(0, minutes - expectedMinutes);
-    return { date, workedMinutes: minutes, overtimeMinutes: overtime, workedHHMM: formatMinutesHHMM(minutes), overtimeHHMM: formatMinutesHHMM(overtime) };
+    const overtime = minutes - expectedMinutes;
+    return { date, workedMinutes: minutes, overtimeMinutes: overtime, workedHHMM: formatMinutesHHMM(minutes), overtimeHHMM: formatSignedMinutesHHMM(overtime) };
   });
 }
 
@@ -245,5 +252,5 @@ export function calculatePeriodTotals(
   const days = calculateDailyTotals(entries, now, workSchedule);
   const workedMinutes = days.reduce((sum, day) => sum + day.workedMinutes, 0);
   const overtimeMinutes = days.reduce((sum, day) => sum + day.overtimeMinutes, 0);
-  return { workedMinutes, overtimeMinutes, workedHHMM: formatMinutesHHMM(workedMinutes), overtimeHHMM: formatMinutesHHMM(overtimeMinutes), days };
+  return { workedMinutes, overtimeMinutes, workedHHMM: formatMinutesHHMM(workedMinutes), overtimeHHMM: formatSignedMinutesHHMM(overtimeMinutes), days };
 }

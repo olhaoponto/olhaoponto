@@ -5,8 +5,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { AppText, ScreenShell, useAppColors } from '@/components/ui';
 import { isSupabaseConfigured, supabase } from '@/services/supabase';
-import { getProfile } from '@/services/auth-service';
+import { getProfile, updateProfile } from '@/services/auth-service';
 import { useAppStore } from '@/store/app-store';
+import { migrateDefaultWorkSchedule } from '@/utils/work-schedules';
 
 const STEPS = ['Conectando ao banco...', 'Sincronizando batidas...', 'Preparando seu espelho de ponto...'];
 const MIN_SPLASH_MS = 1800;
@@ -84,7 +85,14 @@ export default function SplashRoute() {
       }
       if (!profile) throw new Error(profileResult.error || 'Não foi possível carregar seu perfil. Confira a conexão e tente novamente.');
       if (!cameFromCache) await AsyncStorage.setItem(`olhaponto:${session.user.id}:profile`, JSON.stringify(profile));
-      setProfile(profile);
+      const migration = migrateDefaultWorkSchedule(profile.preferencias_alerta);
+      if (migration.migrated) {
+        profile = { ...profile, preferencias_alerta: migration.preferences };
+        setProfile(profile);
+        void updateProfile({ preferencias_alerta: migration.preferences }).then(() => undefined).catch(() => undefined);
+      } else {
+        setProfile(profile);
+      }
       setOffline(cameFromCache || profileResult.error === 'offline_cache');
       setStep(2);
       await pause(350);

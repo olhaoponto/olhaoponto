@@ -13,7 +13,7 @@ describe('bank-hours', () => {
       entry('volta_almoco', '2026-11-03', '13:00'), entry('saida', '2026-11-03', '18:00'),
     ];
     expect(calculateBankBalance(entries, [{ saldo_minutos: 300 }, { saldo_minutos: -30 }], stamp('2026-11-03', '18:00')))
-      .toEqual({ appMinutes: 0, externalMinutes: 270, totalMinutes: 270 });
+      .toEqual({ appMinutes: 36, externalMinutes: 270, totalMinutes: 306 });
   });
 
   it('preserva saldos externos negativos quando não há horas extras calculadas', () => {
@@ -25,7 +25,7 @@ describe('bank-hours', () => {
       entry('entrada', '2026-11-03', '08:00'), entry('saida_almoco', '2026-11-03', '12:00'),
       entry('volta_almoco', '2026-11-03', '13:00'), entry('saida', '2026-11-03', '19:00'),
     ];
-    expect(calculateBankBalance(entries, [{ saldo_minutos: 300 }], stamp('2026-11-03', '19:00')).totalMinutes).toBe(360);
+    expect(calculateBankBalance(entries, [{ saldo_minutos: 300 }], stamp('2026-11-03', '19:00')).totalMinutes).toBe(396);
   });
 
   it('inclui intercorrência como débito próprio sem alterar o saldo externo', () => {

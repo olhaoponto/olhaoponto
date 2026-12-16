@@ -9,7 +9,7 @@ import { ActionButton, AppText, PageHeading, ScreenShell, StatusPill, SurfaceCar
 import { useAppStore } from '@/store/app-store';
 import { loadEntriesByDate, loadEntriesByMonth, insertTimeEntry, syncPendingEntries } from '@/services/time-entry-service';
 import { cancelDayNotifications, prepareLocalNotifications, scheduleDayNotifications } from '@/services/notification-service';
-import { calculateOccurrenceDebitMinutes, calculateWorkedMinutes, calculateWorkedSeconds, formatMinutesHHMM, getBahiaDate, getNextPunch, projectEndTime, validateOccurrenceTime, validatePunch, type PunchType } from '@/utils/work-time';
+import { calculateOccurrenceDebitMinutes, calculateWorkedMinutes, calculateWorkedSeconds, DEFAULT_SAFE_LIMIT_MINUTES, formatMinutesHHMM, getBahiaDate, getNextPunch, projectEndTime, validateOccurrenceTime, validatePunch, type PunchType } from '@/utils/work-time';
 import { getLunchReminderMinutes } from '@/utils/alerts';
 import type { DayStatus, DayStatusRecord, TimeEntry } from '@/types/app';
 import { loadDayStatuses, saveDayStatus, syncPendingDayStatuses } from '@/services/day-status-service';
@@ -102,7 +102,7 @@ export default function HomeScreen() {
   const rotationForTimer = rotationEnabled && !shouldShowOutcome;
   const landscape = Platform.OS !== 'web' && rotationForTimer && width > height;
   const nextPunch = getNextPunch(todayEntries);
-  const limit = profile?.limite_minutos ?? 600;
+  const limit = profile?.limite_minutos ?? DEFAULT_SAFE_LIMIT_MINUTES;
   const selectedSchedule = getWorkScheduleForDate(profile?.preferencias_alerta, today, profile?.almoco_minutos ?? 60);
   const activeSchedule = todayStatus?.status === 'working' && weekday >= 0 && !selectedSchedule.work_days.includes(weekday)
     ? { ...selectedSchedule, work_days: [...selectedSchedule.work_days, weekday] }
@@ -111,6 +111,7 @@ export default function HomeScreen() {
   const lunchReminderMinutes = getLunchReminderMinutes(profile?.preferencias_alerta?.lunch_reminder_minutes);
   const lunchReturnWarningMinutes = getLunchReturnWarningMinutes(profile?.preferencias_alerta?.lunch_return_warning_minutes);
   const expectedWorkMinutes = getExpectedWorkMinutesForDate(activeSchedule, today);
+  const startEntry = todayEntries.find((entry) => entry.tipo === 'entrada');
   const lunchOutEntry = todayEntries.find((entry) => entry.tipo === 'saida_almoco');
   const lunchReturnTiming = lunchOutEntry ? calculateLunchReturnTimes(lunchOutEntry.registrado_em, lunchMinutes, lunchReturnWarningMinutes) : null;
   const workedSeconds = calculateWorkedSeconds(todayEntries, now);
@@ -121,7 +122,8 @@ export default function HomeScreen() {
   const ended = todayEntries.some((entry) => entry.tipo === 'saida');
   const occurrenceClosed = Boolean(occurrence);
   const progress = Math.min(1, workedMinutes / Math.max(1, limit));
-  const alertColor = ended ? colors.teal : workedMinutes >= limit || workedMinutes >= 570 ? colors.error : workedMinutes >= 540 ? colors.coral : workedMinutes >= expectedWorkMinutes ? colors.warning : colors.teal;
+  const alertColor = ended ? colors.teal : workedMinutes >= limit || remainingMinutes <= 10 ? colors.error : remainingMinutes <= 30 ? colors.coral : workedMinutes >= expectedWorkMinutes ? colors.warning : colors.teal;
+  const compensationEta = projectEndTime(todayEntries, expectedWorkMinutes, lunchMinutes);
   const eta = projectEndTime(todayEntries, limit, lunchMinutes);
   const scheduledEnd = todayEntries.some((entry) => entry.tipo === 'entrada') ? getScheduleEndAt(today, activeSchedule, profile?.fuso || ZONE) : null;
   const shiftComplete = Boolean(!ended && scheduledEnd && now >= scheduledEnd);
@@ -366,7 +368,10 @@ Enviado pelo Olha o Ponto.` }); }
   };
 
   const timeFor = (type: PunchType) => todayEntries.find((entry) => entry.tipo === type);
-  const projectedLabel = eta ? formatInTimeZone(new Date(eta), profile?.fuso || ZONE, 'HH:mm') : '—';
+  const projectedLabel = compensationEta ? formatInTimeZone(new Date(compensationEta), profile?.fuso || ZONE, 'HH:mm') : '—';
+  const limitLabel = eta ? formatInTimeZone(new Date(eta), profile?.fuso || ZONE, 'HH:mm') : '—';
+  const actualStartMinutes = startEntry ? Number(formatInTimeZone(new Date(startEntry.registrado_em), profile?.fuso || ZONE, 'HH')) * 60 + Number(formatInTimeZone(new Date(startEntry.registrado_em), profile?.fuso || ZONE, 'mm')) : null;
+  const lateMinutes = actualStartMinutes === null ? 0 : Math.max(0, actualStartMinutes - 8 * 60);
   const lunchReturnLabel = lunchReturnTiming ? formatInTimeZone(lunchReturnTiming.returnAt, profile?.fuso || ZONE, 'HH:mm') : null;
   const pendingCount = todayEntries.filter((entry) => Boolean((entry as TimeEntry & { _pending?: boolean })._pending)).length;
   const pendingStatusCount = dayStatuses.filter((item) => Boolean(item._pending)).length;
@@ -423,12 +428,15 @@ Enviado pelo Olha o Ponto.` }); }
       {occurrence ? <DayOccurrenceCard occurrence={occurrence} onUndo={() => void undoOccurrence()} /> : shouldShowOutcome ? <DayOutcomeCard status={todayStatus?.status ?? null} weekendPrompt={weekendNeedsChoice} busy={savingDayStatus} dateLabel={dateLabel} onChoose={(status) => void handleChooseDayStatus(status)} onManage={() => setDayStatusModal(true)} /> : <>
         <AppText variant="tiny" color={colors.muted} style={{ textAlign: 'center' }}>Controle pessoal de acompanhamento — não substitui o espelho oficial do empregador.</AppText>
         <SurfaceCard style={[styles.timerCard, { borderColor: `${alertColor}65` }]}>
-          <View style={styles.timerHeader}><View style={{ gap: 4, flex: 1, minWidth: 0 }}><AppText variant="small" color={colors.muted}>Seu contador de hoje</AppText><AppText variant="subtitle" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{lunchInProgress ? 'Pausa para o almoço' : ended ? 'Jornada encerrada' : 'Jornada em andamento'}</AppText></View><View style={{ flexShrink: 0 }}><StatusPill tone={ended ? 'teal' : workedMinutes >= 570 ? 'danger' : workedMinutes >= expectedWorkMinutes ? 'yellow' : 'teal'}>{lunchInProgress ? 'PAUSADO' : ended ? 'FINALIZADO' : 'AO VIVO'}</StatusPill></View></View>
+          <View style={styles.timerHeader}><View style={{ gap: 4, flex: 1, minWidth: 0 }}><AppText variant="small" color={colors.muted}>Seu contador de hoje</AppText><AppText variant="subtitle" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{lunchInProgress ? 'Pausa para o almoço' : ended ? 'Jornada encerrada' : 'Jornada em andamento'}</AppText></View><View style={{ flexShrink: 0 }}><StatusPill tone={ended ? 'teal' : remainingMinutes <= 15 ? 'danger' : workedMinutes >= expectedWorkMinutes ? 'yellow' : 'teal'}>{lunchInProgress ? 'PAUSADO' : ended ? 'FINALIZADO' : 'AO VIVO'}</StatusPill></View></View>
           <AppText variant="hero" style={[styles.clock, { color: alertColor }]} accessibilityLabel={`Tempo trabalhado ${elapsed(workedSeconds)}`}>{elapsed(workedSeconds)}</AppText>
           <View style={styles.metricRow}><View style={{ flex: 1, gap: 3 }}><AppText variant="small" color={colors.muted}>Você já trabalhou</AppText><AppText variant="subtitle">{formatMinutesHHMM(workedMinutes)} hoje</AppText></View><View style={[styles.metricDivider, { backgroundColor: colors.border }]} /><View style={{ flex: 1, gap: 3 }}><AppText variant="small" color={colors.muted}>Faltam para o limite</AppText><AppText variant="subtitle" color={remainingMinutes <= 30 ? colors.error : colors.deepTeal}>{formatMinutesHHMM(remainingMinutes)}</AppText></View></View>
           <ClockProgressBar progress={progress} color={alertColor} height={12} />
-          <View style={styles.etaRow}><MaterialCommunityIcons name="flag-checkered" size={18} color={colors.deepTeal} /><AppText variant="small" style={{ flex: 1 }}>{ended ? 'Saída registrada' : 'Horário-limite de saída projetado'}</AppText><AppText variant="subtitle" color={colors.deepTeal}>{ended && timeFor('saida') ? localTime(timeFor('saida')!.registrado_em) : projectedLabel}</AppText></View>
-          {workedMinutes >= expectedWorkMinutes && workedMinutes < 570 ? <View style={[styles.alertBanner, { backgroundColor: workedMinutes >= 540 ? `${colors.coral}20` : `${colors.warning}2B` }]}><MaterialCommunityIcons name={workedMinutes >= 540 ? 'alert-circle-outline' : 'check-circle-outline'} size={21} color={workedMinutes >= 540 ? colors.error : colors.deepTeal} /><AppText variant="small" style={{ flex: 1, fontWeight: '600' }}>{workedMinutes >= 540 ? 'A jornada prevista foi concluída. Planeje sua saída.' : `Jornada prevista completa (${formatMinutesHHMM(expectedWorkMinutes)}). A partir daqui é hora extra.`}</AppText></View> : null}
+          <View style={styles.etaRow}><MaterialCommunityIcons name="flag-checkered" size={18} color={colors.deepTeal} /><AppText variant="small" style={{ flex: 1 }}>Saída prevista</AppText><AppText variant="subtitle" color={colors.deepTeal}>{activeSchedule.end_time}</AppText></View>
+          <View style={styles.etaRow}><MaterialCommunityIcons name="calendar-clock" size={18} color={colors.deepTeal} /><AppText variant="small" style={{ flex: 1 }}>Saída de compensação</AppText><AppText variant="subtitle" color={colors.deepTeal}>{ended && timeFor('saida') ? localTime(timeFor('saida')!.registrado_em) : projectedLabel}</AppText></View>
+          <View style={styles.etaRow}><MaterialCommunityIcons name="shield-lock-outline" size={18} color={colors.deepTeal} /><AppText variant="small" style={{ flex: 1 }}>Horário-limite</AppText><AppText variant="subtitle" color={colors.deepTeal}>{limitLabel}</AppText></View>
+          {lateMinutes > 0 && !ended ? <AppText variant="small" color={colors.warning}>Você chegou {lateMinutes} min depois: compense saindo às {projectedLabel}.</AppText> : null}
+          {workedMinutes >= expectedWorkMinutes && workedMinutes < limit ? <View style={[styles.alertBanner, { backgroundColor: remainingMinutes <= 30 ? `${colors.coral}20` : `${colors.warning}2B` }]}><MaterialCommunityIcons name={remainingMinutes <= 30 ? 'alert-circle-outline' : 'check-circle-outline'} size={21} color={remainingMinutes <= 30 ? colors.error : colors.deepTeal} /><AppText variant="small" style={{ flex: 1, fontWeight: '600' }}>{remainingMinutes <= 30 ? 'A jornada prevista foi concluída. Planeje sua saída.' : `Jornada prevista completa (${formatMinutesHHMM(expectedWorkMinutes)}). A partir daqui é hora extra.`}</AppText></View> : null}
           {shiftComplete ? <View style={[styles.alertBanner, { backgroundColor: `${colors.coral}20` }]}><MaterialCommunityIcons name="calendar-check-outline" size={21} color={colors.error} /><AppText variant="small" style={{ flex: 1, fontWeight: '700' }}>Sua jornada programada terminou às {activeSchedule.end_time}. Registre a saída no relógio da empresa e no aplicativo.</AppText></View> : null}
         </SurfaceCard>
           {lunchGameState.status === 'open' ? <Pressable onPress={() => router.push('/jogo-almoco' as never)} accessibilityRole="button" accessibilityLabel="Abrir jogos do almoço"><SurfaceCard tone="soft" style={styles.lunchGameCard}><View style={[styles.lunchGameIcon, { backgroundColor: `${colors.coral}20` }]}><MaterialCommunityIcons name="gamepad-variant-outline" size={23} color={colors.coral} /></View><View style={{ flex: 1, gap: 2 }}><AppText variant="subtitle">Jogos do almoço</AppText><AppText variant="small" color={colors.muted}>Escolha Mahjong ou Dominó enquanto seu intervalo está aberto.</AppText></View><MaterialCommunityIcons name="chevron-right" size={22} color={colors.deepTeal} /></SurfaceCard></Pressable> : null}
@@ -448,7 +456,7 @@ Enviado pelo Olha o Ponto.` }); }
           {error ? <AppText variant="small" color={colors.error} accessibilityRole="alert">{error}</AppText> : null}
           {success ? <AppText variant="small" color={colors.deepTeal} accessibilityRole="alert">{success}</AppText> : null}
           {celebrated ? <View style={[styles.celebration, { backgroundColor: `${colors.teal}19` }]}><AppText variant="subtitle" color={colors.deepTeal}>Dia fechado com cuidado.</AppText><AppText variant="small" color={colors.muted}>Seu tempo pessoal começa agora. Bom descanso!</AppText></View> : null}
-          <ActionButton title={ended ? 'Jornada de hoje encerrada' : `BATER - ${nextPunch ? labels[nextPunch].toUpperCase() : ''}`} onPress={handlePunch} loading={loading} disabled={!nextPunch || !profile || occurrenceClosed} icon={<MaterialCommunityIcons name={nextPunch === 'saida' ? 'door-open' : 'clock-check-outline'} size={21} color="#FFFFFF" />} style={{ minHeight: 62, borderRadius: 19, backgroundColor: ended ? colors.deepTeal : workedMinutes >= limit || workedMinutes >= 570 ? colors.error : colors.deepTeal }} />
+          <ActionButton title={ended ? 'Jornada de hoje encerrada' : `BATER - ${nextPunch ? labels[nextPunch].toUpperCase() : ''}`} onPress={handlePunch} loading={loading} disabled={!nextPunch || !profile || occurrenceClosed} icon={<MaterialCommunityIcons name={nextPunch === 'saida' ? 'door-open' : 'clock-check-outline'} size={21} color="#FFFFFF" />} style={{ minHeight: 62, borderRadius: 19, backgroundColor: ended ? colors.deepTeal : workedMinutes >= limit || remainingMinutes <= 10 ? colors.error : colors.deepTeal }} />
           <Pressable onPress={() => { setManual((value) => !value); setError(''); }} accessibilityRole="button" style={styles.manualToggle}><MaterialCommunityIcons name="pencil-outline" size={18} color={colors.deepTeal} /><AppText variant="small" color={colors.deepTeal}>{manual ? 'Fechar horário manual' : 'Informar horário exato'}</AppText></Pressable>
           {manual && nextPunch ? <View style={{ gap: 12 }}><TextField label="Horário da batida (HH:mm)" value={manualTime} onChangeText={setManualTime} placeholder="Ex.: 08:00" keyboardType="numbers-and-punctuation" maxLength={5} accessibilityLabel="Horário exato da batida" /><AppText variant="tiny" color={colors.muted}>A data de hoje é usada automaticamente. Horários futuros, fora de ordem ou que ultrapassem o limite não serão registrados.</AppText></View> : null}
           {todayEntries.length === 0 ? <Pressable onPress={() => setDayStatusModal(true)} accessibilityRole="button" style={styles.manualToggle}><MaterialCommunityIcons name="calendar-alert" size={18} color={colors.deepTeal} /><AppText variant="small" color={colors.deepTeal}>Marcar falta, atestado ou folga</AppText></Pressable> : null}

@@ -136,6 +136,7 @@ export interface AlertPreferences {
   before_minutes?: number;
   work_schedules?: WorkSchedule[];
   active_work_schedule_id?: string;
+  jornada_padrao_versao?: string;
   lunch_return_warning_minutes?: number;
   lunch_reminder_minutes?: number;
   alerta_pausa_almoco?: boolean;
@@ -144,6 +145,13 @@ export interface AlertPreferences {
   alerta_8h?: boolean;
   alerta_9h?: boolean;
   alerta_9h30?: boolean;
+  alerta_8h24?: boolean;
+  alerta_1h_antes?: boolean;
+  alerta_30min_antes?: boolean;
+  alerta_15min_antes?: boolean;
+  alerta_10min_antes?: boolean;
+  alerta_5min_antes?: boolean;
+  alerta_1min_antes?: boolean;
   alerta_9h45?: boolean;
   alerta_9h50?: boolean;
   alerta_9h55?: boolean;

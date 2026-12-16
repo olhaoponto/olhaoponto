@@ -40,26 +40,26 @@ describe('work-time', () => {
 
   it('projeta fim com almoço padrão antes e intervalo real depois da volta', () => {
     const entries = [entry('entrada', at(8)), entry('saida_almoco', at(12))];
-    expect(projectEndTime(entries)).toBe(new Date(at(19)).toISOString());
-    expect(projectEndTime([...entries, entry('volta_almoco', at(12, 45))])).toBe(new Date(at(18, 45)).toISOString());
+    expect(projectEndTime(entries, 504)).toBe(new Date(at(17, 24)).toISOString());
+    expect(projectEndTime([...entries, entry('volta_almoco', at(12, 45))], 504)).toBe(new Date(at(17, 9)).toISOString());
   });
 
-  it('valida as batidas até exatamente 10h e bloqueia qualquer excesso', () => {
+  it('valida as batidas até exatamente 9h40 e bloqueia qualquer excesso', () => {
     const entries = [entry('entrada', at(8)), entry('saida_almoco', at(12)), entry('volta_almoco', at(13))];
-    expect(validatePunch(entries, entry('saida', at(19)), at(19)).valid).toBe(true);
-    const blocked = validatePunch(entries, entry('saida', at(19, 1)), at(19, 1));
+    expect(validatePunch(entries, entry('saida', at(18, 40)), at(18, 40)).valid).toBe(true);
+    const blocked = validatePunch(entries, entry('saida', at(18, 41)), at(18, 41));
     expect(blocked.valid).toBe(false);
     expect(blocked.reason).toBe('daily_limit_exceeded');
   });
 
   it('registra saída no último minuto permitido quando o botão crítico é acionado tarde', () => {
     const entries = [entry('entrada', at(8)), entry('saida_almoco', at(12)), entry('volta_almoco', at(13))];
-    const requestedAt = new Date(at(19, 2));
-    const delayed = safeClockOutTimestamp(entries, requestedAt, 600, 60);
-    expect(delayed.timestamp).toBe(new Date(at(19)).toISOString());
+    const requestedAt = new Date(at(18, 42));
+    const delayed = safeClockOutTimestamp(entries, requestedAt, 580, 60);
+    expect(delayed.timestamp).toBe(new Date(at(18, 40)).toISOString());
     expect(delayed.capped).toBe(true);
-    expect(validatePunch(entries, entry('saida', delayed.timestamp), requestedAt, 600).valid).toBe(true);
-    expect(safeClockOutTimestamp(entries, new Date(at(19)), 600, 60).capped).toBe(false);
+    expect(validatePunch(entries, entry('saida', delayed.timestamp), requestedAt, 580).valid).toBe(true);
+    expect(safeClockOutTimestamp(entries, new Date(at(18, 40)), 580, 60).capped).toBe(false);
   });
 
   it('aplica as mesmas regras a batida digitada manualmente', () => {
@@ -89,13 +89,25 @@ describe('work-time', () => {
     expect(getNextPunch([entry('entrada', at(8))])).toBe('saida_almoco');
     expect(getNextPunch(dayOne)).toBeNull();
     const daily = calculateDailyTotals([...dayOne, ...dayTwo]);
-    expect(daily.map(({ workedMinutes, overtimeMinutes }) => [workedMinutes, overtimeMinutes])).toEqual([[480, 0], [540, 0]]);
-    expect(calculatePeriodTotals([...dayOne, ...dayTwo])).toMatchObject({ workedMinutes: 1020, overtimeMinutes: 0, workedHHMM: '17:00', overtimeHHMM: '00:00' });
+    expect(daily.map(({ workedMinutes, overtimeMinutes }) => [workedMinutes, overtimeMinutes])).toEqual([[480, -24], [540, 36]]);
+    expect(calculatePeriodTotals([...dayOne, ...dayTwo])).toMatchObject({ workedMinutes: 1020, overtimeMinutes: 12, workedHHMM: '17:00', overtimeHHMM: '00:12' });
   });
 
-  it('considera 8h como jornada normal na sexta-feira', () => {
+  it('considera 8h24 como jornada normal na sexta-feira', () => {
     const friday = [entry('entrada', at(8, 0, '2026-11-06')), entry('saida_almoco', at(12, 0, '2026-11-06')), entry('volta_almoco', at(13, 0, '2026-11-06')), entry('saida', at(17, 30, '2026-11-06'))];
-    expect(calculateDailyTotals(friday)[0].overtimeMinutes).toBe(30);
+    expect(calculateDailyTotals(friday)[0].overtimeMinutes).toBe(6);
+  });
+
+  it('preserva débito de 34 minutos quando entra 08:34 e sai 17:24', () => {
+    const entries = [entry('entrada', at(8, 34)), entry('saida_almoco', at(12, 34)), entry('volta_almoco', at(13, 34)), entry('saida', at(17, 24))];
+    expect(calculateDailyTotals(entries)[0].overtimeMinutes).toBe(-34);
+  });
+
+  it('calcula compensação e limite a partir da entrada real', () => {
+    expect(projectEndTime([entry('entrada', at(8))], 504, 60)).toBe(new Date(at(17, 24)).toISOString());
+    expect(projectEndTime([entry('entrada', at(8))], 580, 60)).toBe(new Date(at(18, 40)).toISOString());
+    expect(projectEndTime([entry('entrada', at(8, 34))], 504, 60)).toBe(new Date(at(17, 58)).toISOString());
+    expect(projectEndTime([entry('entrada', at(8, 34))], 580, 60)).toBe(new Date(at(19, 14)).toISOString());
   });
 
   it('valida um conjunto de quatro batidas em sequência', () => {

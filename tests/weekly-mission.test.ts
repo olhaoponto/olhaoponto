@@ -34,7 +34,7 @@ describe('weekly mission', () => {
 
   it('reports a below-schedule estimate only for a fully recorded workday', () => {
     const summary = getWeeklyMissionSummary('2026-11-03', fullDay('2026-11-03', '17:00'), []);
-    expect(summary.balanceMinutes).toBe(-60);
+    expect(summary.balanceMinutes).toBe(-24);
   });
 
   it('excludes rest, absence and medical leave from work-hour comparisons', () => {

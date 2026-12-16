@@ -9,7 +9,7 @@ import { ActionButton, AppText, PageHeading, ScreenShell, SurfaceCard, useAppCol
 import { TabNavigationCard } from '@/components/TabNavigationCard';
 import { useAppStore } from '@/store/app-store';
 import { loadEntriesByMonth } from '@/services/time-entry-service';
-import { calculateDailyTotals, calculatePeriodTotals, formatMinutesHHMM, getBahiaDate } from '@/utils/work-time';
+import { calculateDailyTotals, calculatePeriodTotals, formatMinutesHHMM, formatSignedMinutesHHMM, getBahiaDate } from '@/utils/work-time';
 import { getActiveWorkSchedule } from '@/utils/work-schedules';
 
 const ZONE = 'America/Bahia';
@@ -97,7 +97,7 @@ export default function ResumoScreen() {
       <View style={styles.cards}>
         <SurfaceCard style={[styles.metricCard, { backgroundColor: colors.deepTeal, borderColor: colors.deepTeal }]}><MaterialCommunityIcons name="clock-outline" size={22} color="#D4F4EC" /><AppText variant="tiny" color="#D4F4EC">Horas trabalhadas</AppText><AppText variant="title" color="#FFFFFF">{formatMinutesHHMM(totals.workedMinutes)}</AppText><AppText variant="tiny" color="#D4F4EC">em {completedDays.length} dia(s) com registros</AppText></SurfaceCard>
         <SurfaceCard style={styles.metricCard}><MaterialCommunityIcons name="chart-line" size={22} color={colors.coral} /><AppText variant="tiny" color={colors.muted}>Média por dia registrado</AppText><AppText variant="title" color={colors.foreground}>{formatMinutesHHMM(average)}</AppText><AppText variant="tiny" color={colors.muted}>dias sem batida não entram na média</AppText></SurfaceCard>
-        <SurfaceCard style={styles.metricCard}><MaterialCommunityIcons name="wallet-outline" size={22} color={colors.deepTeal} /><AppText variant="tiny" color={colors.muted}>Banco estimado</AppText><AppText variant="title" color={colors.deepTeal}>{formatMinutesHHMM(totals.overtimeMinutes)}</AppText><AppText variant="tiny" color={colors.muted}>extras acima da jornada do dia</AppText></SurfaceCard>
+        <SurfaceCard style={styles.metricCard}><MaterialCommunityIcons name="wallet-outline" size={22} color={colors.deepTeal} /><AppText variant="tiny" color={colors.muted}>Saldo estimado</AppText><AppText variant="title" color={colors.deepTeal}>{formatSignedMinutesHHMM(totals.overtimeMinutes)}</AppText><AppText variant="tiny" color={colors.muted}>trabalhado menos 8h24 por dia</AppText></SurfaceCard>
       </View>
       <ActionButton title="Ver banco de horas acumulado" variant="outline" onPress={() => router.push('/bank-hours')} icon={<MaterialCommunityIcons name="wallet-plus-outline" size={20} color={colors.deepTeal} />} />
       <SurfaceCard style={{ gap: 18 }}>
@@ -108,13 +108,13 @@ export default function ResumoScreen() {
             const date = getBahiaDate(dateObj);
             const item = days.find((day) => day.date === date);
             const height = Math.max(6, Math.round(((item?.workedMinutes ?? 0) / maxWeek) * 112));
-            return <View key={date} style={styles.barSlot}><AppText variant="tiny" color={colors.muted}>{item ? formatMinutesHHMM(item.workedMinutes) : ''}</AppText><View style={[styles.barTrack, { backgroundColor: colors.input }]}><View style={[styles.bar, { height, backgroundColor: item && item.workedMinutes >= 570 ? colors.coral : colors.teal }]} /></View><AppText variant="tiny" color={colors.muted}>{weekday(date)}</AppText></View>;
+            return <View key={date} style={styles.barSlot}><AppText variant="tiny" color={colors.muted}>{item ? formatMinutesHHMM(item.workedMinutes) : ''}</AppText><View style={[styles.barTrack, { backgroundColor: colors.input }]}><View style={[styles.bar, { height, backgroundColor: item && item.overtimeMinutes > 0 ? colors.coral : colors.teal }]} /></View><AppText variant="tiny" color={colors.muted}>{weekday(date)}</AppText></View>;
           })}
         </View> : <AppText variant="small" color={colors.muted}>Ainda não há registros nos últimos dias.</AppText>}
       </SurfaceCard>
       <SurfaceCard>
         <AppText variant="subtitle">Dias recentes</AppText>
-        {recent.length ? recent.map((day) => <View key={day.date} style={[styles.recentRow, { borderBottomColor: colors.border }]}><View style={{ flex: 1, gap: 2 }}><AppText variant="body" style={{ fontWeight: '600' }}>{labelShortDate(day.date)}</AppText><AppText variant="tiny" color={colors.muted}>{weekday(day.date)}</AppText></View><View style={{ alignItems: 'flex-end', gap: 2 }}><AppText variant="subtitle">{day.workedHHMM}</AppText><AppText variant="tiny" color={day.overtimeMinutes ? colors.coral : colors.muted}>{day.overtimeMinutes ? `+${day.overtimeHHMM} extras` : 'sem extra acima da jornada'}</AppText></View></View>) : <AppText variant="small" color={colors.muted}>O resumo aparece assim que você registrar sua primeira batida.</AppText>}
+        {recent.length ? recent.map((day) => <View key={day.date} style={[styles.recentRow, { borderBottomColor: colors.border }]}><View style={{ flex: 1, gap: 2 }}><AppText variant="body" style={{ fontWeight: '600' }}>{labelShortDate(day.date)}</AppText><AppText variant="tiny" color={colors.muted}>{weekday(day.date)}</AppText></View><View style={{ alignItems: 'flex-end', gap: 2 }}><AppText variant="subtitle">{day.workedHHMM}</AppText><AppText variant="tiny" color={day.overtimeMinutes < 0 ? colors.error : day.overtimeMinutes ? colors.coral : colors.muted}>{day.overtimeMinutes < 0 ? `${day.overtimeHHMM} a compensar` : day.overtimeMinutes ? `+${day.overtimeHHMM} extras` : 'saldo zerado'}</AppText></View></View>) : <AppText variant="small" color={colors.muted}>O resumo aparece assim que você registrar sua primeira batida.</AppText>}
       </SurfaceCard>
       <SurfaceCard tone="soft"><AppText variant="small" color={colors.muted}>O banco é uma estimativa baseada nas horas acima da jornada configurada para cada dia. Consulte o espelho oficial da empresa para conferência.</AppText></SurfaceCard>
       </> : null}

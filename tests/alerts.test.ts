@@ -1,47 +1,24 @@
-import { ALERT_THRESHOLDS, LUNCH_REMINDER_MINUTES, describeAlert, getCurrentAlert, getReachedAlerts, shouldRepeatAlert } from '../utils/alerts';
-
-declare const describe: (name: string, fn: () => void) => void;
-declare const it: (name: string, fn: () => void) => void;
-declare const expect: (actual: unknown) => {
-  toBe(expected: unknown): void;
-  toEqual(expected: unknown): void;
-  toHaveLength(expected: number): void;
-  toMatchObject(expected: object): void;
-};
+import { describe, expect, it } from 'vitest';
+import { ALERT_THRESHOLDS, LUNCH_REMINDER_MINUTES, describeAlert, getAlertThresholds, getCurrentAlert, getReachedAlerts } from '../utils/alerts';
 
 describe('alerts', () => {
-  it('mantém o lembrete de pausa separado dos limites de jornada', () => {
+  it('mantém o lembrete de pausa separado e usa 8h24 mais avisos relativos', () => {
     expect(LUNCH_REMINDER_MINUTES).toBe(240);
-    expect(ALERT_THRESHOLDS.map((item) => item.minutes)).toEqual([480, 540, 570, 585, 590, 595, 600]);
+    expect(ALERT_THRESHOLDS.map((item) => item.minutes)).toEqual([504, 520, 550, 565, 570, 575, 579, 580]);
+    expect(getAlertThresholds(600).map((item) => item.minutes)).toEqual([504, 540, 570, 585, 590, 595, 599, 600]);
   });
 
-  it('configura todos os marcos solicitados e seleciona o nível atual', () => {
-    expect(ALERT_THRESHOLDS.map((item) => item.minutes)).toEqual([480, 540, 570, 585, 590, 595, 600]);
-    expect(getCurrentAlert(479)).toBe(null);
-    expect(getCurrentAlert(480)).toMatchObject({ minutes: 480, level: 'info' });
-    expect(getCurrentAlert(550)).toMatchObject({ minutes: 540, level: 'warning' });
-    expect(getCurrentAlert(580)).toMatchObject({ minutes: 570, level: 'warning' });
-    expect(getCurrentAlert(587)).toMatchObject({ minutes: 585, level: 'urgent', repeatEveryMinutes: 5 });
-    expect(getCurrentAlert(592)).toMatchObject({ minutes: 590, level: 'urgent', repeatEveryMinutes: 1 });
-    expect(getCurrentAlert(597)).toMatchObject({ minutes: 595, level: 'urgent', repeatEveryMinutes: 1 });
-    expect(getCurrentAlert(600)).toMatchObject({ minutes: 600, level: 'blocking', remainingMinutes: 0 });
+  it('calcula os avisos a partir do limite escolhido', () => {
+    expect(getCurrentAlert(503)).toBe(null);
+    expect(getCurrentAlert(504)).toMatchObject({ minutes: 504, level: 'info' });
+    expect(getCurrentAlert(550)).toMatchObject({ minutes: 550, remainingMinutes: 30 });
+    expect(getCurrentAlert(575)).toMatchObject({ minutes: 575, remainingMinutes: 5 });
+    expect(getCurrentAlert(580)).toMatchObject({ minutes: 580, level: 'blocking', remainingMinutes: 0 });
+    expect(getReachedAlerts(580)[0]).toMatchObject({ minutes: 580, level: 'blocking' });
   });
 
-  it('repete 9:45 a cada cinco minutos e 9:50/9:55 a cada minuto', () => {
-    const nineFortyFive = ALERT_THRESHOLDS.find((threshold) => threshold.minutes === 585)!;
-    const nineFifty = ALERT_THRESHOLDS.find((threshold) => threshold.minutes === 590)!;
-    expect(shouldRepeatAlert(nineFortyFive, 5)).toBe(true);
-    expect(shouldRepeatAlert(nineFortyFive, 4)).toBe(false);
-    expect(shouldRepeatAlert(nineFifty, 1)).toBe(true);
-    expect(shouldRepeatAlert(nineFifty, 2)).toBe(true);
-    expect(shouldRepeatAlert(nineFifty, 0)).toBe(false);
-    expect(shouldRepeatAlert(ALERT_THRESHOLDS[6], 1)).toBe(false);
-  });
-
-  it('fornece avisos atingidos e texto de apresentação', () => {
-    expect(getReachedAlerts(595)).toHaveLength(6);
-    expect(getReachedAlerts(595)[0]).toMatchObject({ minutes: 595, remainingMinutes: 5 });
-    expect(describeAlert(585)).toBe('9h45 trabalhadas (09:45).');
-    expect(describeAlert(200)).toBe(null);
+  it('não usa mais os marcos fixos 9h45, 9h50 e 9h55', () => {
+    expect(ALERT_THRESHOLDS.some((item) => [585, 590, 595].includes(item.minutes))).toBe(false);
+    expect(describeAlert(550)).toBe('09:10 trabalhadas · faltam 00:30 para o limite (09:10).');
   });
 });

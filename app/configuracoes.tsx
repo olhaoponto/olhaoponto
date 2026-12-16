@@ -20,12 +20,13 @@ import { checkForAppUpdate, getInstalledVersion, type AppUpdate } from '@/servic
 import { canScheduleExactAlarms, cancelAlarmTestNotification, scheduleAlarmTestNotification } from '@/services/notification-service';
 
 const WORK_ALERT_OPTIONS = [
-  { key: 'alerta_8h', label: 'Jornada completa (8h)' },
-  { key: 'alerta_9h', label: 'Lembrete de 9 horas' },
-  { key: 'alerta_9h30', label: 'Lembrete de 9h30' },
-  { key: 'alerta_9h45', label: 'Lembrete de 9h45' },
-  { key: 'alerta_9h50', label: 'Lembrete de 9h50' },
-  { key: 'alerta_9h55', label: 'Lembrete de 9h55' },
+  { key: 'alerta_8h24', label: 'Jornada completa (8h24)' },
+  { key: 'alerta_1h_antes', label: '1 hora antes do limite' },
+  { key: 'alerta_30min_antes', label: '30 minutos antes do limite' },
+  { key: 'alerta_15min_antes', label: '15 minutos antes do limite' },
+  { key: 'alerta_10min_antes', label: '10 minutos antes do limite' },
+  { key: 'alerta_5min_antes', label: '5 minutos antes do limite' },
+  { key: 'alerta_1min_antes', label: '1 minuto antes do limite' },
 ] as const;
 const ANDROID_APK_URL = 'https://github.com/olhaoponto/olhaoponto/releases/latest/download/olhaoponto.apk';
 
@@ -144,6 +145,17 @@ export default function ConfiguracoesScreen() {
     await savePreferences({ work_schedules: nextSchedules }, { almoco_minutos: value });
   };
 
+  const restoreDefaultSchedule = async () => {
+    if (!profile) return;
+    const restored = { ...DEFAULT_WORK_SCHEDULE, work_days: [...DEFAULT_WORK_SCHEDULE.work_days] };
+    const merged = { ...prefs, work_schedules: [restored], active_work_schedule_id: restored.id };
+    setSaving(true); setError('');
+    const result = await updateProfile({ preferencias_alerta: merged, almoco_minutos: restored.lunch_minutes });
+    setSaving(false);
+    if (result.error || !result.data) { setError(result.error || 'Não foi possível restaurar a jornada padrão.'); return; }
+    setProfile(result.data); setMessage('Jornada padrão 42h restaurada.');
+  };
+
   const saveCustomLunchReturnWarning = async () => {
     const minutes = parseLunchReturnWarningMinutes(customLunchReturnMinutes);
     if (minutes === null) { setError('Informe um número inteiro entre 1 e 180 minutos.'); return; }
@@ -207,7 +219,7 @@ export default function ConfiguracoesScreen() {
       <SurfaceCard>
         <AppText variant="subtitle">Limites e almoço</AppText>
         <AppText variant="small" color={colors.muted}>Limite diário pessoal · nunca acima de 10h</AppText>
-        <View style={styles.choices}>{[480, 540, 600].map((value) => <Pressable key={value} onPress={() => savePreferences({}, { limite_minutos: value })} accessibilityRole="button" accessibilityState={{ selected: profile.limite_minutos === value }} style={[styles.choice, { borderColor: profile.limite_minutos === value ? colors.deepTeal : colors.border, backgroundColor: profile.limite_minutos === value ? `${colors.teal}20` : colors.input }]}><AppText variant="small" color={profile.limite_minutos === value ? colors.deepTeal : colors.foreground}>{formatLimit(value)}</AppText></Pressable>)}</View>
+        <View style={styles.choices}>{[480, 540, 580, 600].map((value) => <Pressable key={value} onPress={() => savePreferences({}, { limite_minutos: value })} accessibilityRole="button" accessibilityState={{ selected: profile.limite_minutos === value }} style={[styles.choice, { borderColor: profile.limite_minutos === value ? colors.deepTeal : colors.border, backgroundColor: profile.limite_minutos === value ? `${colors.teal}20` : colors.input }]}><AppText variant="small" color={profile.limite_minutos === value ? colors.deepTeal : colors.foreground}>{value === 580 ? '9h40 — segurança' : formatLimit(value)}</AppText></Pressable>)}</View>
         <AppText variant="small" color={colors.muted}>Duração do intervalo de almoço</AppText>
         <View style={styles.choices}>{[30, 45, 60, 90].map((value) => <Pressable key={value} onPress={() => saveActiveLunchMinutes(value)} accessibilityRole="button" accessibilityState={{ selected: activeSchedule.lunch_minutes === value }} style={[styles.choice, { borderColor: activeSchedule.lunch_minutes === value ? colors.deepTeal : colors.border, backgroundColor: activeSchedule.lunch_minutes === value ? `${colors.teal}20` : colors.input }]}><AppText variant="small" color={activeSchedule.lunch_minutes === value ? colors.deepTeal : colors.foreground}>{value} min</AppText></Pressable>)}</View>
         <AppText variant="tiny" color={colors.muted}>Depois da batida de saída para almoço, o retorno é calculado pela hora real registrada mais a duração escolhida. Exemplo: saída às 13:26 + 60 min = retorno às 14:26. Não há horário fixo para sair.</AppText>
@@ -215,7 +227,7 @@ export default function ConfiguracoesScreen() {
 
       <SurfaceCard style={{ gap: 12 }}>
         <AppText variant="subtitle">Jornadas de trabalho</AppText>
-        <AppText variant="small" color={colors.muted}>Escolha uma jornada para os alertas de início, almoço e fim. O padrão é 08:00–18:00, com 1h de almoço, de segunda a quinta; na sexta, 08:00–17:00, também com 1h.</AppText>
+        <AppText variant="small" color={colors.muted}>O padrão é 08:00–17:24, com 1h de almoço, de segunda a sexta: 8h24 líquidas por dia, 42h semanais e limite de segurança de 9h40.</AppText>
         {schedules.map((schedule) => {
           const selected = schedule.id === activeSchedule.id;
           const days = schedule.work_days.map((day) => ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][day]).join(' · ');
@@ -230,7 +242,8 @@ export default function ConfiguracoesScreen() {
           </View>;
         })}
         <ActionButton title="Adicionar outra jornada" variant="outline" onPress={() => openScheduleEditor()} />
-        <AppText variant="tiny" color={colors.muted}>O alerta de jornada completa usa o horário final fixo da jornada ativa, mesmo se a entrada ocorrer mais tarde. O teto de segurança de 10h trabalhadas continua valendo.</AppText>
+        <ActionButton title="Restaurar jornada padrão" variant="outline" onPress={() => void restoreDefaultSchedule()} loading={saving} />
+        <AppText variant="tiny" color={colors.muted}>A jornada padrão completa às 8h24 trabalhadas. O limite de segurança é de 9h40 trabalhadas.</AppText>
       </SurfaceCard>
 
       <SurfaceCard>
@@ -307,7 +320,7 @@ export default function ConfiguracoesScreen() {
         <KeyboardModalContent><SurfaceCard style={styles.modalCard}>
           <View style={styles.modalHead}><AppText variant="subtitle">Configurar jornada</AppText><Pressable onPress={() => setScheduleModal(false)} accessibilityRole="button" accessibilityLabel="Fechar configuração de jornada"><MaterialCommunityIcons name="close" size={22} color={colors.muted} /></Pressable></View>
           <TextField label="Nome" value={draftSchedule.name} onChangeText={(value) => setDraftSchedule((current) => ({ ...current, name: value }))} placeholder="Ex.: Jornada comercial" maxLength={50} />
-          <View style={styles.timeFields}><TextField label="Início (HH:mm)" value={draftSchedule.start_time} onChangeText={(value) => setDraftSchedule((current) => ({ ...current, start_time: value }))} keyboardType="numbers-and-punctuation" maxLength={5} placeholder="08:00" /><TextField label="Fim (HH:mm)" value={draftSchedule.end_time} onChangeText={(value) => setDraftSchedule((current) => ({ ...current, end_time: value }))} keyboardType="numbers-and-punctuation" maxLength={5} placeholder="18:00" /></View>
+          <View style={styles.timeFields}><TextField label="Início (HH:mm)" value={draftSchedule.start_time} onChangeText={(value) => setDraftSchedule((current) => ({ ...current, start_time: value }))} keyboardType="numbers-and-punctuation" maxLength={5} placeholder="08:00" /><TextField label="Fim (HH:mm)" value={draftSchedule.end_time} onChangeText={(value) => setDraftSchedule((current) => ({ ...current, end_time: value }))} keyboardType="numbers-and-punctuation" maxLength={5} placeholder="17:24" /></View>
           <AppText variant="small" color={colors.muted}>Duração do almoço</AppText>
           <View style={styles.choices}>{[30, 45, 60, 90, 120].map((value) => <Pressable key={value} onPress={() => setDraftSchedule((current) => ({ ...current, lunch_minutes: value }))} accessibilityRole="button" accessibilityState={{ selected: draftSchedule.lunch_minutes === value }} style={[styles.choice, { borderColor: draftSchedule.lunch_minutes === value ? colors.deepTeal : colors.border, backgroundColor: draftSchedule.lunch_minutes === value ? `${colors.teal}20` : colors.input }]}><AppText variant="small" color={draftSchedule.lunch_minutes === value ? colors.deepTeal : colors.foreground}>{value} min</AppText></Pressable>)}</View>
           <AppText variant="small" color={colors.muted}>Dias de trabalho</AppText>
