@@ -23,12 +23,16 @@ import GlobalAlertOverlay from '@/components/GlobalAlertOverlay';
 import { getAuthRouteRedirect, isRouteProtected } from '@/utils/auth-route';
 import { checkSessionControl, recordUserPresence } from '@/services/session-control-service';
 import { ALARM_CATEGORY_ID, ALARM_STOP_ACTION_ID, cancelAlarmTestNotification } from '@/services/notification-service';
+import { HYDRATION_QUICK_ACTION_ID, HYDRATION_NOTIFICATION_TYPE, scheduleHydrationReminders } from '@/services/hydration-reminders';
+import { useHydrationStore } from '@/store/hydration-store';
+import { getBahiaDate } from '@/utils/work-time';
+import { lastHydrationDate } from '@/utils/hydration';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 const DEFAULT_WEB_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
-type AppNotificationType = 'work-alert' | 'lunch-return' | 'lunch-start' | 'shift-complete' | 'meeting-reminder';
+type AppNotificationType = 'work-alert' | 'lunch-return' | 'lunch-start' | 'shift-complete' | 'meeting-reminder' | 'hydration-reminder';
 
 function SessionBridge() {
   useEffect(() => {
@@ -120,6 +124,24 @@ function AppStack() {
       if (handledNotification.current === dedupeKey) return;
       handledNotification.current = dedupeKey;
       const data = request.content.data as { type?: string; level?: string; user_id?: string };
+      if (data.type === HYDRATION_NOTIFICATION_TYPE && response.actionIdentifier === HYDRATION_QUICK_ACTION_ID) {
+        const currentUserId = useAppStore.getState().profile?.id;
+        if (currentUserId && (!data.user_id || currentUserId === data.user_id)) {
+          void (async () => {
+            const hydration = useHydrationStore.getState();
+            await hydration.load(currentUserId);
+            const entry = await hydration.record(currentUserId, 200);
+            if (entry) await scheduleHydrationReminders({ userId: currentUserId, settings: useHydrationStore.getState().settings, lastDate: lastHydrationDate(useHydrationStore.getState().entries, getBahiaDate(new Date())) });
+          })().catch(() => undefined);
+        }
+        void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+        return;
+      }
+      if (data.type === HYDRATION_NOTIFICATION_TYPE) {
+        pendingNotification.current = { type: 'hydration-reminder' as AppNotificationType, level: '8h', userId: data.user_id };
+        setNotificationVersion((version) => version + 1);
+        return;
+      }
       const isAlarm = request.content.categoryIdentifier === ALARM_CATEGORY_ID || data.type === 'lunch-return' || data.type === 'shift-complete' || data.type === 'work-alert' || data.type === 'alarm-test';
       if (isAlarm) {
         void (response.actionIdentifier === ALARM_STOP_ACTION_ID ? cancelAlarmTestNotification() : Notifications.dismissAllNotificationsAsync()).catch(() => undefined);
@@ -145,6 +167,7 @@ function AppStack() {
     pendingNotification.current = null;
     if (pending.userId && pending.userId !== profile.id) return;
     if (pending.type === 'meeting-reminder') router.push('/agenda');
+    else if (pending.type === 'hydration-reminder') router.push('/hidratacao');
     else router.push({ pathname: '/alert', params: { level: pending.level, type: pending.type } });
   }, [notificationVersion, profile?.id, router]);
 
@@ -175,6 +198,7 @@ function AppStack() {
         <Stack.Screen name="avatares" />
         <Stack.Screen name="sete-passos" />
         <Stack.Screen name="conquistas" />
+        <Stack.Screen name="hidratacao" />
       </Stack>
       <GlobalAlertOverlay />
       <StatusBar style="auto" />

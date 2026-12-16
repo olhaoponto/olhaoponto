@@ -14,6 +14,7 @@ export const PRESERVED_USER_DATA_PREFIXES = [
   'lunch-game',
   'lunch-game-domino',
   'mission-events:',
+  'hidratacao',
 ] as const;
 
 /** The app-name typo is still alive in storage: avatars/Sete Passos are written as

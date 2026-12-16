@@ -34,6 +34,7 @@ import { evaluateAchievements, type UnlockedAchievement } from '@/services/achie
 import { invalidateRecentHistory } from '@/services/recent-history-cache';
 import { recordHomeRender } from '@/utils/perf-metrics';
 import { getLunchGameState } from '@/utils/lunch-game';
+import { HidratacaoCard } from '@/components/HidratacaoCard';
 // import { AppDownloadShareCard } from '@/components/AppDownloadShareCard';
 
 const ZONE = 'America/Bahia';
@@ -467,6 +468,7 @@ Enviado pelo Olha o Ponto.` }); }
 
         <JourneyProgressCard onOpen={() => router.push('/jornada')} />
         <SevenStepsCard civilDate={today} entries={sevenStepsEntries} statuses={sevenStepsStatuses} preferences={profile?.preferencias_alerta} />
+        <HidratacaoCard />
 
         {lunchInProgress ? <SurfaceCard tone="soft" style={styles.lunchCard}><MaterialCommunityIcons name="food-outline" size={22} color={colors.deepTeal} /><View style={{ flex: 1, gap: 3 }}><AppText variant="subtitle">Bom almoço!</AppText><AppText variant="small" color={colors.muted}>{lunchReturnLabel ? `O intervalo de ${lunchMinutes} min termina às ${lunchReturnLabel}. O aviso será enviado ${lunchReturnWarningMinutes} min antes.` : `O contador está pausado durante o intervalo de ${lunchMinutes} minutos.`}</AppText></View></SurfaceCard> : null}
         {SHOW_LUNCH_SHARE_CARD ? <SurfaceCard style={{ gap: 10 }}>
